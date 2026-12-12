@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Any-Site Backup → SillyTavern PNG Card &amp; Nexus Memory Maker (v3.29)</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #111827; color: #f3f4f6; padding: 18px; max-width: 700px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; color: #f97316; margin-bottom: 6px; }
+  p { color: #9ca3af; font-size: 0.9rem; line-height: 1.45; }
+  .box { background: #1f2937; border: 1px dashed #4b5563; border-radius: 12px; padding: 18px; margin: 16px 0; }
+  label { display: block; font-size: 0.85rem; color: #d1d5db; margin-top: 14px; margin-bottom: 5px; font-weight: 600; }
+  input[type="file"], input[type="text"], select, textarea { width: 100%; box-sizing: border-box; color: #e5e7eb; font-size: 0.92rem; }
+  input[type="text"], select, textarea { background: #111827; border: 1px solid #4b5563; border-radius: 8px; padding: 10px 12px; margin-top: 2px; }
+  textarea { min-height: 100px; font-family: inherit; line-height: 1.4; }
+  .row-inline { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.84rem; color: #d1d5db; cursor: pointer; }
+  .row-inline input[type="checkbox"] { width: auto; accent-color: #f97316; }
+  details { margin-top: 16px; background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 10px 12px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: #fb923c; }
+  button { width: 100%; padding: 14px; background: #10b981; color: #fff; border: none; border-radius: 10px; font-weight: bold; font-size: 1rem; cursor: pointer; margin-top: 14px; }
+  button.nexus { background: #0284c7; margin-top: 10px; }
+  button.secondary { background: #6366f1; margin-top: 10px; }
+  button.utility { background: #374151; margin-top: 8px; padding: 11px; font-size: 0.9rem; }
+  button:disabled { background: #374151; color: #9ca3af; cursor: not-allowed; opacity: 0.65; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  @media (max-width: 520px) { .btn-grid { grid-template-columns: 1fr; } }
+  .status { margin-top: 14px; font-size: 0.88rem; color: #34d399; white-space: pre-wrap; line-height: 1.45; }
+  .preview { margin-top: 14px; text-align: center; }
+  .preview img { max-width: 160px; max-height: 240px; border-radius: 10px; border: 2px solid #374151; object-fit: cover; }
+  .hint { font-size: 0.78rem; color: #9ca3af; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>Any-Site Backup → SillyTavern PNG Card &amp; Nexus Memory Maker (v3.29)</h1>
+  <p>Supports merging <strong>two JSON files at once</strong> (Scenario/Lore export + Chat/First-Scene export) into a clean <strong>SillyTavern V2 PNG Character Card</strong>, a direct-import <strong>Nexus Memory (.json)</strong> (routing Wiki, Pinned Canon, Secrets, and Player State without overwriting your settings), standalone <strong>World Info (.json)</strong>, and a compact <strong>WebP Sprite/Gallery ZIP</strong>.</p>
+
+  <div class="box">
+    <label>1. Main Scenario / Lore Backup (.json) [Required]</label>
+    <input type="file" id="jsonInput" accept=".json,application/json">
+
+    <label>2. Optional Chat / First Scene Backup (.json) [Merge generated opening reply]</label>
+    <input type="file" id="chatJsonInput" accept=".json,application/json">
+    <div class="hint">Export the chat page after the AI generates your opening scene and select it here to merge it automatically into First Message &amp; Persona!</div>
+
+    <label>3. Character / Scenario Name (Auto-detected, editable)</label>
+    <input type="text" id="nameInput" placeholder="Auto-detected scenario name...">
+
+    <div id="sceneSelectWrap" style="display:none;">
+      <label>3b. Detected Chat Scene Candidates (Switch Opening vs Latest Reply)</label>
+      <select id="sceneSelect"></select>
+    </div>
+
+    <label>4. First Message / Opening Scene (Auto-filled from Chat Backup or editable)</label>
+    <textarea id="firstMesInput" placeholder="Auto-extracted from Chat Backup (or leave empty)..."></textarea>
+
+    <label>5. Detected Cover &amp; NPC Images (Pick from dropdown or paste URL)</label>
+    <select id="coverSelect"><option value="">-- Load JSON first --</option></select>
+    <input type="text" id="coverUrlInput" placeholder="Or paste any direct image URL..." style="margin-top:8px;">
+
+    <label>6. Optional Local Cover Photo Override (Pick from gallery)</label>
+    <input type="file" id="imgInput" accept="image/*">
+
+    <details id="detailsSection">
+      <summary>Advanced Card Fields (Description, Personality, Scenario, System Prompt, Persona)</summary>
+      <label>Description / Overview</label>
+      <textarea id="descInput" placeholder="Auto-extracted scenario description..."></textarea>
+
+      <label>Personality (Character.AI / JanitorAI trait summary)</label>
+      <textarea id="personalityInput" placeholder="Auto-extracted personality traits..." style="min-height:70px;"></textarea>
+
+      <label>Scenario / Plot &amp; World Setting</label>
+      <textarea id="scenarioInput" placeholder="Auto-extracted scenario / story / memory..." style="min-height:80px;"></textarea>
+
+      <label>Example Dialogue (mes_example / Character.AI Definition)</label>
+      <textarea id="mesExampleInput" placeholder="Auto-extracted example dialogue..." style="min-height:70px;"></textarea>
+
+      <label>System Prompt / Style Instructions</label>
+      <textarea id="systemPromptInput" placeholder="Auto-extracted system prompt..." style="min-height:70px;"></textarea>
+
+      <label>Post-History Instructions / Author's Note</label>
+      <textarea id="postHistoryInput" placeholder="Auto-extracted author's note / jailbreak..." style="min-height:60px;"></textarea>
+
+      <label>Player Character Sheet (Parsed into Nexus Memory States &amp; Description)</label>
+      <textarea id="personaSheetInput" placeholder="Auto-extracted player persona sheet (if detected in chat)..." style="min-height:70px;"></textarea>
+
+      <label>Creator Notes</label>
+      <textarea id="creatorNotesInput" placeholder="Auto-extracted overview / creator notes..." style="min-height:60px;"></textarea>
+    </details>
+
+    <label class="row-inline" style="margin-top:14px;">
+      <input type="checkbox" id="skipCardLorebookChk" checked>
+      <span>Skip embedding Lorebook inside PNG Card (Use Nexus Memory JSON instead)</span>
+    </label>
+
+    <div class="preview" id="previewBox"></div>
+    <button id="convertBtn" disabled>Build &amp; Download SillyTavern PNG Card</button>
+    <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory (.json)</button>
+    <button id="zipBtn" class="secondary" disabled>Download All NPC &amp; Lore Images (.zip, Compact WebP)</button>
+    <div class="btn-grid">
+      <button id="jsonCardBtn" class="utility" disabled>Download V2 Card (.json)</button>
+      <button id="lorebookBtn" class="utility" disabled>Download World Info (.json)</button>
+    </div>
+    <div id="status" class="status"></div>
+  </div>
+
+<script>
+const jsonInput = document.getElementById('jsonInput');
+const chatJsonInput = document.getElementById('chatJsonInput');
+const nameInput = document.getElementById('nameInput');
+const sceneSelectWrap = document.getElementById('sceneSelectWrap');
+const sceneSelect = document.getElementById('sceneSelect');
+const firstMesInput = document.getElementById('firstMesInput');
+const skipCardLorebookChk = document.getElementById('skipCardLorebookChk');
+const coverSelect = document.getElementById('coverSelect');
+const coverUrlInput = document.getElementById('coverUrlInput');
+const imgInput = document.getElementById('imgInput');
+const descInput = document.getElementById('descInput');
+const personalityInput = document.getElementById('personalityInput');
+const scenarioInput = document.getElementById('scenarioInput');
+const mesExampleInput = document.getElementById('mesExampleInput');
+const systemPromptInput = document.getElementById('systemPromptInput');
+const postHistoryInput = document.getElementById('postHistoryInput');
+const personaSheetInput = document.getElementById('personaSheetInput');
+const creatorNotesInput = document.getElementById('creatorNotesInput');
+const convertBtn = document.getElementById('convertBtn');
+const nexusBtn = document.getElementById('nexusBtn');
+const zipBtn = document.getElementById('zipBtn');
+const jsonCardBtn = document.getElementById('jsonCardBtn');
+const lorebookBtn = document.getElementById('lorebookBtn');
+const statusEl = document.getElementById('status');
+const previewBox = document.getElementById('previewBox');
+
+let loadedJson = null;
+let loadedChatJson = null;
+let loadedFileName = 'card';
+let customImageFile = null;
+let detectedApiMain = null;
+let extractedUserSheet = '';
+let detectedImageEntries = [];
+let sceneCandidates = [];
+let sceneSelectionSource = '';
+let zipRunning = false;
+let zipStopRequested = false;
+const corsFailCount = new Map();
+
+const SKIP_IMAGE_WALK_KEYS = new Set([
+  'scenarios', 'discover', 'explore', 'trending', 'popular',
+  'recommended', 'recommendations', 'similar', 'comments', 'replies',
+  'notifications', 'users', 'authors', 'creators', 'author', 'creator', 'user', 'models'
+]);
+
+function resolveAnyImageUrl(rawUrl, siteHint = '', keyHint = '') {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const u = rawUrl.trim();
+  if (!u || u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('javascript:')) return '';
+  if (u.startsWith('http://') || u.startsWith('https://')) return u;
+  if (u.startsWith('//')) return 'https:' + u;
+  if (/^image-cdn\//i.test(u) && /fictionlab/i.test(siteHint)) {
+    return 'https://fictionlab.ai/' + u;
+  }
+  if (/^(characters|lore-images|scenarios|html-images|featured|world-images|backgrounds)\//i.test(u)) {
+    return 'https://fictionlab.ai/image-cdn/' + u;
+  }
+  if ((/character/i.test(siteHint) && keyHint === 'avatar_file_name') || /^uploaded\//i.test(u)) {
+    return 'https://characterai.io/i/400/static/avatars/' + u.replace(/^\/+/, '');
+  }
+  if (/janitor/i.test(siteHint)) {
+    if (/^(bot-avatars|avatars)\//i.test(u)) return 'https://ella.janitorai.com/' + u;
+    if (keyHint === 'avatar' && /^[^/]+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(u)) {
+      return 'https://ella.janitorai.com/bot-avatars/' + u;
+    }
+  }
+  if (u.startsWith('/') && /fictionlab/i.test(siteHint)) {
+    return 'https://fictionlab.ai' + u;
+  }
+  return '';
+}
+
+function isBadTitle(t) {
+  if (!t || typeof t !== 'string') return true;
+  const s = t.trim().toLowerCase();
+  if (s.length < 2) return true;
+  if (
+    s.includes('fictionlab') ||
+    s.includes('next gen ai') ||
+    s.includes('story platform') ||
+    s.includes('free and uncensored') ||
+    s === 'ai dungeon' ||
+    s === 'character.ai' ||
+    s === 'janitorai' ||
+    s === 'janitor ai' ||
+    s === 'dreamgen'
+  ) {
+    return true;
+  }
+  return ['header', 'search', 'untitled', 'scenario', 'home', 'explore', 'details', 'intro', 'story', 'lore', 'settings', 'standard', 'rule', 'character', 'location', 'faction', 'intimacy', 'starts'].includes(s);
+}
+
+function isRealImageUrl(u) {
+  if (!u || typeof u !== 'string' || !u.startsWith('http')) return false;
+  const low = u.toLowerCase();
+  if (
+    low.includes('/api/') ||
+    low.includes('/fetch/') ||
+    low.includes('favicon') ||
+    low.includes('google') ||
+    low.includes('discord') ||
+    low.includes('twitter') ||
+    low.includes('frontend-static') ||
+    low.includes('/users/') ||
+    low.includes('image-cdn/users/') || low.includes('profile-badges/')
+  ) return false;
+  if (/\/(logo|brand)[-_.]?/i.test(low)) return false;
+  return /\.(png|jpg|jpeg|webp|gif)(\?|$)|image-cdn|images\.|cdn\.|storage|cloudfront|r2\.dev|supabase|imgur|s3\.|characterai\.io|janitorai\.com/i.test(low);
+}
+
+function cleanFileTitle(raw) {
+  const cleaned = (raw || '')
+    .replace(/_(FictionLab|AIDungeon|CharacterAI|JanitorAI|DreamGen|FULL|SillyTavern).*$/i, '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, c => c.toUpperCase())
+    .trim();
+  return isBadTitle(cleaned) ? '' : cleaned;
+}
+
+function showPreviewUrl(url) {
+  previewBox.innerHTML = '';
+  if (!url) return;
+  const img = document.createElement('img');
+  img.alt = 'Cover Preview';
+  let triedProxy = false;
+  img.onerror = () => {
+    if (!triedProxy && url.startsWith('http')) {
+      triedProxy = true;
+      const noProto = url.replace(/^https?:\/\//, '');
+      img.src = `https://wsrv.nl/?url=${encodeURIComponent(noProto)}&output=webp`;
+    }
+  };
+  img.src = url;
+  previewBox.appendChild(img);
+}
+
+function findTargetScenario(raw, fallbackTitle) {
+  if (!raw) return null;
+  if (raw.spec === 'chara_card_v2') return raw.data || raw;
+
+  const urlMatch = (raw.exportMeta?.url || '').match(/[?&](?:scenario|character|char|characterId|scenarioId|storyId|id)=([a-zA-Z0-9_-]+)/);
+  const targetId = urlMatch ? urlMatch[1].toLowerCase() : '';
+  const slugWords = fallbackTitle.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+
+  const candidates = [];
+  const seen = new WeakSet();
+  const walk = (obj, depth = 0, parentKey = '') => {
+    if (!obj || typeof obj !== 'object' || depth > 12 || seen.has(obj)) return;
+    seen.add(obj);
+    if (SKIP_IMAGE_WALK_KEYS.has(parentKey.toLowerCase()) && !targetId) return;
+
+    if (Array.isArray(obj)) {
+      obj.forEach(x => walk(x, depth + 1, parentKey));
+      return;
+    }
+    const titleVal = (obj.displayName || obj.title || obj.name || obj.participant__name || '').toString();
+    const isLoreEntry = !!(
+      obj.triggers ||
+      obj.keys ||
+      /^(character|location|faction|rule|intimacy|monster|starts?|item|event)$/i.test((obj.category || '').toString())
+    );
+    if (!isBadTitle(titleVal) && !isLoreEntry) {
+      let score = 0;
+      const objId = (obj.id || obj.scenario_id || obj.character_id || obj.external_id || '').toString().toLowerCase();
+      if (targetId && objId === targetId) score += 80;
+      else if (targetId && objId && objId !== targetId) score -= 25;
+      slugWords.forEach(w => { if (titleVal.toLowerCase().includes(w)) score += 12; });
+      if (typeof obj.tagline === 'string' || typeof obj.short_description === 'string') score += 5;
+      if (typeof obj.description === 'string' && obj.description.length > 30) score += 4;
+      if (typeof obj.personality === 'string' && obj.personality.length > 30) score += 5;
+      if (typeof obj.definition === 'string' && obj.definition.length > 30) score += 5;
+      if (
+        typeof obj.first_message === 'string' ||
+        typeof obj.firstMessage === 'string' ||
+        typeof obj.first_mes === 'string' ||
+        typeof obj.greeting === 'string' ||
+        typeof obj.intro === 'string' ||
+        typeof obj.opening === 'string' ||
+        typeof obj.prompt === 'string' ||
+        typeof obj.customGreeting === 'string'
+      ) score += 8;
+      if (
+        typeof obj.scenario === 'string' ||
+        typeof obj.story === 'string' ||
+        typeof obj.backStory === 'string' ||
+        typeof obj.system_prompt === 'string' ||
+        typeof obj.systemPrompt === 'string' ||
+        typeof obj.memory === 'string'
+      ) score += 6;
+      if (
+        Array.isArray(obj.lore_pieces) ||
+        Array.isArray(obj.lorePieces) ||
+        Array.isArray(obj.story_cards) ||
+        Array.isArray(obj.storyCards)
+      ) score += 25;
+
+      if (score >= 5) candidates.push({ score, obj });
+    }
+    for (const [k, v] of Object.entries(obj)) {
+      if (v && typeof v === 'object') walk(v, depth + 1, k);
+    }
+  };
+
+  if (raw.apiPackets) walk(raw.apiPackets);
+  if (raw.browserStorage) walk(raw.browserStorage);
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.length > 0 ? candidates[0].obj : null;
+}
+
+function detectOriginalTitleFromDom(raw) {
+  if (!raw) return '';
+  if (!isBadTitle(raw.exportMeta?.title)) return raw.exportMeta.title.trim();
+  const txt = raw.domSnapshot?.rawText || raw.tabsData?.ActiveView?.rawText || raw.tabsData?.FinalView?.rawText || '';
+  if (!txt) return '';
+  const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+  const presentsIdx = lines.findIndex(l => /PRESENTS:$/i.test(l));
+  if (presentsIdx !== -1 && lines[presentsIdx + 1] && !isBadTitle(lines[presentsIdx + 1])) {
+    return lines[presentsIdx + 1];
+  }
+  return '';
+}
+
+function collectAllImageEntries(raw, apiMain) {
+  const map = new Map();
+  if (!raw && !apiMain) return [];
+  const siteHint = raw?.exportMeta?.site || raw?.exportMeta?.url || '';
+  const targetId = ((raw?.exportMeta?.url || '').match(/[?&](?:scenario|character|char|characterId|scenarioId|storyId|id)=([a-zA-Z0-9_-]+)/)?.[1] || '').toLowerCase();
+
+  const addIfValid = (u, label = '', keyHint = '') => {
+    const resolved = resolveAnyImageUrl(u, siteHint, keyHint);
+    if (!isRealImageUrl(resolved)) return;
+    if (!map.has(resolved)) {
+      map.set(resolved, { url: resolved, label: (label || '').trim() });
+    } else if (label && !map.get(resolved).label) {
+      map.get(resolved).label = label.trim();
+    }
+  };
+
+  const extractHtmlEmbeddedImages = (str, label) => {
+    if (!str || str.length < 20) return;
+    if (str.includes('<img') || str.includes('image-cdn/') || str.includes('html-images/')) {
+      for (const m of str.matchAll(/src\s*=\s*["']([^"']+)["']/gi)) {
+        addIfValid(m[1], label, 'src');
+      }
+      for (const m of str.matchAll(/https?:\/\/[^\s"'<>)]+\.(?:webp|png|jpe?g|gif)(?:\?[^\s"'<>)]*)?/gi)) {
+        addIfValid(m[0], label, 'url');
+      }
+      for (const m of str.matchAll(/\b(?:characters|lore-images|scenarios|html-images)\/[^\s"'<>)]+\.(?:webp|png|jpe?g|gif)/gi)) {
+        addIfValid(m[0], label, 'rel');
+      }
+    }
+  };
+
+  if (apiMain) {
+    const mainTitle = apiMain.displayName || apiMain.title || apiMain.name || 'Scenario Cover';
+    [
+      'mainImage', 'image', 'image_url', 'imageUrl', 'cover', 'cover_url',
+      'coverImage', 'banner', 'banner_url', 'avatar', 'avatarURL', 'avatar_url',
+      'avatar_file_name', 'thumbnail'
+    ].forEach(k => addIfValid(apiMain[k], `Cover: ${mainTitle}`, k));
+
+    [
+      ...(Array.isArray(apiMain.lorePieces) ? apiMain.lorePieces : []),
+      ...(Array.isArray(apiMain.lore_pieces) ? apiMain.lore_pieces : []),
+      ...(Array.isArray(apiMain.storyCards) ? apiMain.storyCards : []),
+      ...(Array.isArray(apiMain.story_cards) ? apiMain.story_cards : []),
+      ...(Array.isArray(apiMain.characters) ? apiMain.characters : [])
+    ].forEach(entry => {
+      if (!entry || typeof entry !== 'object') return;
+      const lbl = entry.displayName || entry.title || entry.name || 'Lore Image';
+      ['mainImage', 'avatarURL', 'avatar_url', 'avatar', 'image', 'image_url', 'imageUrl', 'cover'].forEach(k => {
+        if (typeof entry[k] === 'string') addIfValid(entry[k], lbl, k);
+      });
+      ['description', 'content', 'entry', 'text'].forEach(k => {
+        if (typeof entry[k] === 'string') extractHtmlEmbeddedImages(entry[k], lbl);
+      });
+    });
+  }
+
+  if (Array.isArray(raw?.resolvedImages)) {
+    raw.resolvedImages.forEach(item => {
+      if (typeof item === 'string') addIfValid(item);
+      else if (item && typeof item === 'object') addIfValid(item.url, item.label);
+    });
+  }
+
+  const seen = new WeakSet();
+  const walkUrls = (obj, depth = 0, parentLabel = '', parentKey = '') => {
+    if (!obj || typeof obj !== 'object' || depth > 10 || seen.has(obj)) return;
+    seen.add(obj);
+    if (SKIP_IMAGE_WALK_KEYS.has(parentKey.toLowerCase())) return;
+
+    if (Array.isArray(obj)) {
+      obj.forEach(x => walkUrls(x, depth + 1, parentLabel, parentKey));
+      return;
+    }
+
+    const objId = (obj.id || obj.scenario_id || '').toString().toLowerCase();
+    if (targetId && objId && obj.tagline !== undefined && objId !== targetId) return;
+
+    const currentLabel = (obj.displayName || obj.title || obj.name || parentLabel || '').toString();
+    for (const [k, v] of Object.entries(obj)) {
+      if (SKIP_IMAGE_WALK_KEYS.has(k.toLowerCase())) continue;
+      if (typeof v === 'string') {
+        if (/image|avatar|cover|banner|thumb|portrait|url|src/i.test(k) || v.startsWith('http') || /^(characters|lore-images|scenarios|html-images|uploaded|bot-avatars)\//i.test(v)) {
+          addIfValid(v, currentLabel, k);
+        }
+        extractHtmlEmbeddedImages(v, currentLabel);
+      } else if (v && typeof v === 'object') {
+        walkUrls(v, depth + 1, currentLabel, k);
+      }
+    }
+  };
+
+  if (raw?.fullLoreAndCharacters) walkUrls(raw.fullLoreAndCharacters);
+  if (raw?.apiPackets && map.size === 0) walkUrls(raw.apiPackets);
+  (raw?.domSnapshot?.images || []).forEach(u => addIfValid(u, 'Page Image'));
+  (raw?.tabsData?.ActiveView?.images || []).forEach(u => addIfValid(u));
+  (raw?.tabsData?.FinalView?.images || []).forEach(u => addIfValid(u));
+
+  return Array.from(map.values());
+}
+
+function applySceneText(rawText) {
+  // Preserve the complete source message. Header/status formats are content,
+  // not metadata to be guessed at or stripped during extraction.
+  return (rawText || '').trim();
+}
+
+function looksLikePersonaSheet(txt) {
+  if (!txt || txt.length < 40) return false;
+  if (/^start\d*[\s:.-]/i.test(txt)) return true;
+  if (/\b(name|age|gender|pronouns|appearance|class|race|species|role|persona|background|backstory|inventory|stats|abilities|skills|occupation|affinity|potential|hall)\s*:/i.test(txt)) return true;
+  return txt.split('\n').filter(l => l.trim().length > 0).length >= 3;
+}
+
+function extractMessageTextFromObj(obj) {
+  if (!obj || typeof obj !== 'object') return '';
+  if (Array.isArray(obj.swipes) && obj.swipes.length > 0) {
+    const idx = Number.isInteger(obj.swipeId ?? obj.swipe_id) ? (obj.swipeId ?? obj.swipe_id) : obj.swipes.length - 1;
+    const sw = obj.swipes[idx] ?? obj.swipes[obj.swipes.length - 1];
+    if (typeof sw === 'string' && sw.trim()) return sw.trim();
+    if (sw && typeof sw === 'object') {
+      const st = sw.content || sw.text || sw.message || '';
+      if (typeof st === 'string' && st.trim()) return st.trim();
+    }
+  }
+  if (Array.isArray(obj.versions) && obj.versions.length > 0) {
+    const ver = obj.versions.find(v => v?.isActive || v?.selected) || obj.versions[obj.versions.length - 1];
+    const vt = typeof ver === 'string' ? ver : (ver?.content || ver?.text || '');
+    if (typeof vt === 'string' && vt.trim()) return vt.trim();
+  }
+  const direct = obj.activeContent || obj.content || obj.text || obj.message || obj.body || obj.markdown || '';
+  if (typeof direct === 'string') {
+    // v3.27: some exports hold a short preview in `content`/`text` and the full reply in another field
+    let best = direct.trim();
+    for (const k of ['fullText', 'full_text', 'fullContent', 'full_content', 'raw_content', 'rawContent', 'rawText', 'originalText', 'original_text', 'completion', 'output', 'response']) {
+      const v = obj[k];
+      if (typeof v === 'string' && v.trim().length > best.length) best = v.trim();
+    }
+    return best;
+  }
+  if (Array.isArray(direct)) {
+    return direct.map(p => (typeof p === 'string' ? p : (p?.text || p?.content || ''))).join('\n').trim();
+  }
+  if (Array.isArray(obj.parts)) {
+    return obj.parts.map(p => (typeof p === 'string' ? p : (p?.text || ''))).join('\n').trim();
+  }
+  return '';
+}
+
+function extractChatSceneFromJson(chatRaw) {
+  if (!chatRaw) return { candidates: [], userSheet: '' };
+
+  const assistantEntries = [];
+  const userMsgs = [];
+  const userEntries = [];
+  const seenWalk = new WeakSet();
+  const seenMsgKeys = new Set();
+  const msgByKey = new Map();
+  const stripEllipsis = t => t.replace(/\s*(?:\.{3}|…)\s*$/, '');
+
+  const parseTimestamp = (obj) => {
+    const t = obj.createdAt ?? obj.created_at ?? obj.create_time ?? obj.timestamp ?? obj.updated_at;
+    if (typeof t === 'number') return t;
+    if (typeof t === 'string') {
+      const parsed = Date.parse(t);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    return null;
+  };
+
+  const isScenarioDefObj = (obj) => !!(
+    obj.lorePieces || obj.lore_pieces || obj.storyCards || obj.story_cards ||
+    obj.customGreeting || obj.triggers || obj.keys || obj.tagline || obj.playCount !== undefined
+  );
+
+  const walkMsgs = (obj, depth = 0, parentKey = '') => {
+    if (!obj || typeof obj !== 'object' || depth > 14 || seenWalk.has(obj)) return;
+    seenWalk.add(obj);
+
+    // v3.27: skip chat-list summaries (user.history[*]) - they hold ~300-char previews of other chats
+    if (/^history$/i.test(parentKey) && !Array.isArray(obj) && obj.roomId !== undefined && obj.botId !== undefined) return;
+
+    if (Array.isArray(obj)) {
+      const hasTimestamps = obj.length > 1 && obj.every(x => x && typeof x === 'object' && parseTimestamp(x) !== null);
+      const ordered = hasTimestamps
+        ? [...obj].sort((a, b) => parseTimestamp(a) - parseTimestamp(b))
+        : obj;
+      ordered.forEach(x => walkMsgs(x, depth + 1, parentKey));
+      return;
+    }
+
+    if (isScenarioDefObj(obj)) {
+      for (const [k, v] of Object.entries(obj)) {
+        if (v && typeof v === 'object' && /message|turn|chat|history|repl/i.test(k)) {
+          walkMsgs(v, depth + 1, k);
+        }
+      }
+      return;
+    }
+
+    if (obj.author && typeof obj.author === 'object' && Array.isArray(obj.candidates) && obj.candidates.length > 0) {
+      const primary =
+        obj.candidates.find(c => c.candidate_id && c.candidate_id === obj.primary_candidate_id) ||
+        obj.candidates[obj.candidates.length - 1];
+      const cText = (primary?.raw_content || primary?.text || '').trim();
+      if (cText.length > 40) {
+        if (obj.author.is_human) {
+          userMsgs.push(cText);
+          userEntries.push({ text: cText, ts: parseTimestamp(obj) });
+        } else {
+          assistantEntries.push({ text: cText, ts: parseTimestamp(obj) });
+        }
+      }
+      return;
+    }
+
+    const senderObj = (obj.sender && typeof obj.sender === 'object') ? obj.sender : null;
+    const authorObj = (obj.author && typeof obj.author === 'object') ? obj.author : null;
+    const inMessageContainer = /^(messages|chatmessages|chat_messages|turns|history|replies)$/i.test(parentKey);
+    const hasChatMeta = !!(
+      inMessageContainer ||
+      obj.chatId !== undefined || obj.chat_id !== undefined ||
+      obj.conversationId !== undefined || obj.conversation_id !== undefined ||
+      obj.messageId !== undefined || obj.message_id !== undefined ||
+      obj.createdAt !== undefined || obj.created_at !== undefined
+    );
+
+    const roleStr = (
+      obj.role || obj.senderRole || obj.sender_role ||
+      obj.authorRole || obj.author_role ||
+      obj.senderType || obj.sender_type ||
+      obj.authorType || obj.author_type ||
+      obj.messageType || obj.message_type ||
+      senderObj?.role || senderObj?.type ||
+      authorObj?.role || authorObj?.type ||
+      (typeof obj.sender === 'string' ? obj.sender : '') ||
+      (hasChatMeta ? (obj.type || '') : '')
+    ).toString().toLowerCase();
+
+    const isAiBool =
+      obj.isBot === true || obj.is_bot === true ||
+      obj.isAi === true || obj.is_ai === true ||
+      obj.fromBot === true || obj.from_bot === true ||
+      senderObj?.isBot === true || senderObj?.is_bot === true ||
+      authorObj?.is_human === false ||
+      (hasChatMeta && (obj.isUser === false || obj.is_user === false));
+
+    const isUserBool =
+      obj.isUser === true || obj.is_user === true ||
+      obj.isHuman === true || obj.is_human === true ||
+      obj.fromUser === true || obj.from_user === true ||
+      senderObj?.isUser === true || senderObj?.is_user === true ||
+      authorObj?.is_human === true;
+
+    const text = extractMessageTextFromObj(obj);
+    if (text.trim()) {
+      const dedup = (roleStr || (isUserBool ? 'u' : 'a')) + '::' + text.slice(0, 120);
+      if (seenMsgKeys.has(dedup)) {
+        const prev = msgByKey.get(dedup);
+        if (prev && text.length > prev.text.length && text.startsWith(stripEllipsis(prev.text))) prev.text = text;
+      } else {
+        if (['assistant', 'bot', 'ai', 'model', 'narrator', 'character', 'scenario'].includes(roleStr) || (isAiBool && !isUserBool)) {
+          seenMsgKeys.add(dedup);
+          const entry = { text, ts: parseTimestamp(obj) };
+          msgByKey.set(dedup, entry);
+          assistantEntries.push(entry);
+        } else if (['user', 'human', 'player'].includes(roleStr) || isUserBool) {
+          seenMsgKeys.add(dedup);
+          userMsgs.push(text);
+          userEntries.push({ text, ts: parseTimestamp(obj) });
+        }
+      }
+    }
+
+    for (const [k, v] of Object.entries(obj)) {
+      if (v && typeof v === 'object') walkMsgs(v, depth + 1, k);
+    }
+  };
+
+  if (chatRaw.apiPackets) walkMsgs(chatRaw.apiPackets);
+  if (chatRaw.browserStorage) walkMsgs(chatRaw.browserStorage);
+
+  const candidates = [];
+  const seenCand = new Set();
+  const pushCandidate = (label, rawText) => {
+    const clean = (rawText || '').trim();
+    if (!clean || /^\s*[\[{]/.test(clean)) return;
+    if (seenCand.has(clean)) return;
+    seenCand.add(clean);
+    candidates.push({ label, rawText: clean });
+  };
+
+  // FictionLab's visible chat order is the source of truth when available:
+  // the scenario greeting is shown before the player sends their first message.
+  // The opening scene to import is the first assistant turn AFTER that first
+  // player turn, not the scenario's pre-chat greeting.
+  let firstPostUserAssistant = '';
+  if (Array.isArray(chatRaw.domChatTurns) && chatRaw.domChatTurns.length > 0) {
+    let firstUserIndex = -1;
+    for (let i = 0; i < chatRaw.domChatTurns.length; i++) {
+      const turn = chatRaw.domChatTurns[i];
+      const role = String(turn?.role || '').toLowerCase();
+      const t = (turn?.text || '').trim();
+      if (!t) continue;
+      if (role === 'user' && firstUserIndex === -1) {
+        firstUserIndex = i;
+        if (!userMsgs.includes(t)) userMsgs.push(t);
+      } else if (role === 'assistant' && firstUserIndex !== -1) {
+        firstPostUserAssistant = t;
+        break;
+      }
+    }
+    if (firstPostUserAssistant) {
+      pushCandidate('Opening Scene (first AI reply after your first message)', firstPostUserAssistant);
+    }
+  }
+
+  // API message records are the next-best source. When timestamps exist,
+  // exclude assistant messages that precede the first player message.
+  const firstUserTimestamp = userEntries
+    .map(e => e.ts)
+    .filter(t => t !== null)
+    .sort((a, b) => a - b)[0] ?? null;
+  const orderedApi = assistantEntries
+    .filter(e => e.text && e.text.trim())
+    .map((entry, index) => ({ ...entry, _order: index }))
+    .sort((a, b) => {
+      if (a.ts !== null && b.ts !== null) return a.ts - b.ts;
+      return a._order - b._order;
+    });
+  const postUserApi = firstUserTimestamp !== null
+    ? orderedApi.filter(e => e.ts !== null && e.ts > firstUserTimestamp)
+    : orderedApi;
+  const apiPool = postUserApi.length ? postUserApi : (firstPostUserAssistant ? [] : orderedApi);
+  if (apiPool.length > 0) {
+    pushCandidate('Opening Scene (first AI reply after your first message)', apiPool[0].text);
+    if (apiPool.length > 1) {
+      pushCandidate(`Latest AI Reply (#${apiPool.length})`, apiPool[apiPool.length - 1].text);
+    }
+  }
+
+  // If the DOM sequence did not identify a post-user reply, retain the
+  // remaining DOM assistant turns as explicit alternatives, not as the default.
+  if (Array.isArray(chatRaw.domChatTurns) && chatRaw.domChatTurns.length > 0) {
+    const domAssistant = [];
+    let sawUser = false;
+    for (const turn of chatRaw.domChatTurns) {
+      const role = String(turn?.role || '').toLowerCase();
+      const t = (turn?.text || '').trim();
+      if (!t) continue;
+      if (role === 'user') {
+        sawUser = true;
+        if (!userMsgs.includes(t)) userMsgs.push(t);
+      } else if (role === 'assistant') {
+        domAssistant.push({ text: t, afterUser: sawUser });
+      }
+    }
+    const postUserDom = domAssistant.filter(x => x.afterUser);
+    if (!firstPostUserAssistant && postUserDom.length > 0) {
+      pushCandidate('DOM AI Reply (first after your first message)', postUserDom[0].text);
+    }
+    if (postUserDom.length > 1) {
+      pushCandidate(`DOM AI Reply (latest after your first message #${postUserDom.length})`, postUserDom[postUserDom.length - 1].text);
+    }
+  }
+
+  // Streamed entries are only fallbacks. Do not let a pre-chat greeting
+  // outrank a reply whose position in the conversation is known.
+  if (candidates.length === 0 && Array.isArray(chatRaw.streamedMessages) && chatRaw.streamedMessages.length > 0) {
+    const validStreams = chatRaw.streamedMessages
+      .map(s => s?.text || '')
+      .filter(t => t.trim());
+    validStreams.forEach((streamText, index) => {
+      pushCandidate(index === 0 ? 'First Streamed Scene (fallback)' : `Streamed Alternative #${index + 1}`, streamText);
+    });
+  }
+
+  if (candidates.length === 0 && Array.isArray(chatRaw.domMessages) && chatRaw.domMessages.length > 0) {
+    const validDomMsgs = chatRaw.domMessages.filter(t => t && !userMsgs.includes(t));
+    if (validDomMsgs.length > 0) pushCandidate('DOM Chat Bubble (fallback; order uncertain)', validDomMsgs[0]);
+    if (validDomMsgs.length > 1) pushCandidate(`DOM Chat Bubble (latest fallback #${validDomMsgs.length})`, validDomMsgs[validDomMsgs.length - 1]);
+  }
+
+  if (candidates.length === 0) {
+    const domTxt = chatRaw.domSnapshot?.rawText || chatRaw.tabsData?.ActiveView?.rawText || chatRaw.tabsData?.FinalView?.rawText || '';
+    if (domTxt) {
+      const cleanedDom = domTxt
+        .replace(/Everything the AI generates is fictional[\s\S]*$/i, '')
+        .replace(/Write how the story continues[\s\S]*$/i, '')
+        .replace(/Give Feedback[\s\S]*$/i, '')
+        .replace(/⬇ Full Export[\s\S]*$/i, '')
+        .trim();
+
+      const blocks = cleanedDom
+        .split(/\n+/)
+        .map(b => b.trim())
+        .filter(b => b.length > 60);
+      if (blocks.length > 0) pushCandidate('Extracted DOM Text', blocks.join('\n\n'));
+    }
+  }
+
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const base = stripEllipsis(candidates[i].rawText);
+    const longer = candidates.find((o, j) => j !== i && o.rawText.length > candidates[i].rawText.length && o.rawText.startsWith(base));
+    if (longer) {
+      if (/^Latest|^DOM AI Reply \(Latest/.test(candidates[i].label) && !/^Latest|^DOM AI Reply \(Latest/.test(longer.label)) longer.label += ' (full)';
+      candidates.splice(i, 1);
+    }
+  }
+
+  let userSheet = userMsgs.find(looksLikePersonaSheet) || '';
+  if (!userSheet && userMsgs.length > 0 && candidates.length > 0) {
+    const firstUser = userMsgs[0].trim();
+    if (firstUser.length >= 60) {
+      userSheet = firstUser;
+    }
+  }
+  return { candidates, userSheet };
+}
+
+function parseTargetDom(raw, targetName) {
+  const txt = raw.domSnapshot?.rawText || raw.tabsData?.ActiveView?.rawText || raw.tabsData?.FinalView?.rawText || '';
+  if (!txt) return {};
+  const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+
+  let startIdx = lines.findIndex(l => l.toLowerCase() === targetName.toLowerCase());
+  if (startIdx === -1) startIdx = lines.findIndex(l => /PRESENTS:$/i.test(l));
+  if (startIdx === -1) return {};
+
+  let tagline = '';
+  const bodyBlocks = [];
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.startsWith('LORE PIECES') || /^(CHARACTER|LOCATION|FACTION|RULE|INTIMACY|MONSTER|STARTS)\s*\(\d+\)/i.test(l)) break;
+    if (!tagline && l.length > 30 && !/^(Start Scenario|Customize|RECOMMENDED MODEL)/i.test(l) && l.toLowerCase() !== targetName.toLowerCase()) {
+      tagline = l;
+    } else if (l.length > 35 && !/^(Start Scenario|Customize|Comments|10\.0|RECOMMENDED MODEL)/i.test(l) && l.toLowerCase() !== targetName.toLowerCase()) {
+      bodyBlocks.push(l);
+    }
+  }
+  return { tagline, overviewText: bodyBlocks.slice(0, 12).join('\n\n') };
+}
+
+function populateEditorFields(name) {
+  const tabs = loadedJson?.tabsData || {};
+  const details = tabs.Details || {};
+  const intro = tabs.Intro || {};
+  const story = tabs.Story || {};
+  const settings = tabs.Settings || {};
+  const apiMain = detectedApiMain || {};
+  const domParsed = parseTargetDom(loadedJson, name);
+
+  const richTexts = (loadedJson?.domSnapshot?.richEditors || []).map(r => r.value).filter(Boolean);
+  const tagline = (
+    apiMain.tagline ||
+    apiMain.short_description ||
+    apiMain.summary ||
+    (apiMain.title && apiMain.name && apiMain.title !== apiMain.name ? apiMain.title : '') ||
+    domParsed.tagline ||
+    ''
+  ).trim();
+  const mainDesc = (details.textareas?.[0]?.value || apiMain.description || richTexts[0] || '').trim();
+  const descParts = [];
+  if (tagline) descParts.push(tagline);
+  if (mainDesc && mainDesc !== tagline) descParts.push(mainDesc);
+  if (descParts.length === 0 && domParsed.overviewText) descParts.push(domParsed.overviewText);
+
+  descInput.value = descParts.join('\n\n').trim();
+  personalityInput.value = (apiMain.personality || '').trim();
+  scenarioInput.value = (
+    story.textareas?.map(t => t.value).filter(Boolean).join('\n\n') ||
+    apiMain.scenario ||
+    apiMain.story ||
+    apiMain.backStory ||
+    apiMain.plot ||
+    apiMain.setting ||
+    apiMain.memory ||
+    apiMain.worldDescription ||
+    ''
+  ).trim();
+  mesExampleInput.value = (
+    apiMain.mes_example ||
+    apiMain.example_dialogs ||
+    apiMain.example_dialogue ||
+    apiMain.definition ||
+    ''
+  ).trim();
+  systemPromptInput.value = (
+    settings.textareas?.map(t => t.value).filter(Boolean).join('\n\n') ||
+    apiMain.system_prompt ||
+    apiMain.systemPrompt ||
+    apiMain.custom_instructions ||
+    apiMain.instructions ||
+    apiMain.stylePrompt ||
+    ''
+  ).trim();
+  postHistoryInput.value = (
+    apiMain.post_history_instructions ||
+    apiMain.authorsNote ||
+    apiMain.authors_note ||
+    apiMain.jailbreak ||
+    ''
+  ).trim();
+  personaSheetInput.value = extractedUserSheet || '';
+  creatorNotesInput.value = (apiMain.creator_notes || loadedJson.creatorcomment || domParsed.overviewText || '').trim();
+
+  // First Message must come only from the separate Chat / First-Scene backup.
+  // Do not fall back to greetings or prompts in the main scenario export:
+  // those are scenario setup text, not a generated conversation reply.
+  return;
+}
+
+function updateCombinedPreview() {
+  if (!loadedJson) return;
+  extractedUserSheet = '';
+  sceneCandidates = [];
+
+  const fallbackName = cleanFileTitle(loadedFileName);
+  detectedApiMain = findTargetScenario(loadedJson, fallbackName) || {};
+
+  const detailInputTitle = loadedJson.tabsData?.Details?.inputs?.[0]?.value;
+  const domTitle = detectOriginalTitleFromDom(loadedJson);
+
+  const bestName = [
+    !isBadTitle(detailInputTitle) ? detailInputTitle : '',
+    !isBadTitle(detectedApiMain.displayName) ? detectedApiMain.displayName : '',
+    !isBadTitle(detectedApiMain.name) ? detectedApiMain.name : '',
+    !isBadTitle(detectedApiMain.title) ? detectedApiMain.title : '',
+    domTitle,
+    fallbackName
+  ].find(Boolean) || 'Imported Scenario';
+
+  if (!nameInput.value.trim()) nameInput.value = bestName;
+
+  const combinedMap = new Map();
+  [
+    ...collectAllImageEntries(loadedJson, detectedApiMain),
+    ...collectAllImageEntries(loadedChatJson, {})
+  ].forEach(entry => {
+    if (!combinedMap.has(entry.url)) combinedMap.set(entry.url, entry);
+  });
+
+  detectedImageEntries = Array.from(combinedMap.values());
+
+  coverSelect.innerHTML = '';
+  if (detectedImageEntries.length) {
+    detectedImageEntries.forEach((item, i) => {
+      const opt = document.createElement('option');
+      opt.value = item.url;
+      const prefix = item.label ? `[${item.label}] ` : `Image ${i + 1}: `;
+      opt.textContent = `${prefix}${item.url.slice(0, 46)}...`;
+      coverSelect.appendChild(opt);
+    });
+  } else {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '-- No external image URLs found --';
+    coverSelect.appendChild(opt);
+  }
+
+  if (detectedImageEntries.length > 0 && !coverUrlInput.value) {
+    coverUrlInput.value = detectedImageEntries[0].url;
+    if (!customImageFile) showPreviewUrl(detectedImageEntries[0].url);
+  }
+
+  let chatStatus = 'None (optional)';
+  sceneSelect.innerHTML = '';
+  sceneSelectWrap.style.display = 'none';
+
+  if (loadedChatJson) {
+    const { candidates, userSheet } = extractChatSceneFromJson(loadedChatJson);
+    sceneCandidates = candidates;
+    sceneSelectionSource = candidates.length ? candidates[0].label : '';
+    if (candidates.length > 0) {
+      candidates.forEach((c, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `${c.label} (${c.rawText.length} chars)`;
+        sceneSelect.appendChild(opt);
+      });
+      if (candidates.length > 1) sceneSelectWrap.style.display = 'block';
+      const chosen = applySceneText(candidates[0].rawText);
+      firstMesInput.value = chosen;
+      chatStatus = `✅ Extracted "${candidates[0].label}" (${chosen.length} chars, ${candidates.length} candidate${candidates.length > 1 ? 's' : ''})`;
+    } else {
+      chatStatus = '⚠️ Loaded chat JSON (no AI reply matched — paste scene manually if needed)';
+    }
+    if (userSheet) extractedUserSheet = userSheet;
+  }
+
+  populateEditorFields(nameInput.value.trim() || bestName);
+
+  const nxData = buildNexusMemoryData();
+  const nxTiers = nxData.chatMemory.tiers;
+  const totalLore = nxTiers.wiki.length + nxTiers.pinned.length + nxTiers.secrets.length;
+  const totalNexus = totalLore + nxTiers.states.length;
+
+  convertBtn.disabled = false;
+  jsonCardBtn.disabled = false;
+  nexusBtn.disabled = totalNexus === 0;
+  if (!zipRunning) zipBtn.disabled = detectedImageEntries.length === 0;
+  lorebookBtn.disabled = totalLore === 0;
+
+  statusEl.style.color = '#60a5fa';
+  statusEl.textContent =
+    `✅ Ready to build!\n` +
+    `• Scenario: "${nameInput.value}"\n` +
+    `• Chat / First Scene Backup: ${chatStatus}\n` +
+    `• Nexus Memory Tiers: ${nxTiers.wiki.length} Wiki / ${nxTiers.pinned.length} Pinned / ${nxTiers.secrets.length} Secrets / ${nxTiers.states.length} State\n` +
+    `• Detected Cover & NPC Photos: ${detectedImageEntries.length} found`;
+}
+
+jsonInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  loadedFileName = file.name.replace(/\.json$/i, '');
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      loadedJson = JSON.parse(ev.target.result);
+      nameInput.value = '';
+      coverUrlInput.value = '';
+      firstMesInput.value = '';
+      updateCombinedPreview();
+    } catch (err) {
+      statusEl.style.color = '#f87171';
+      statusEl.textContent = '❌ Invalid Main JSON file.';
+    }
+  };
+  reader.readAsText(file);
+});
+
+chatJsonInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      loadedChatJson = JSON.parse(ev.target.result);
+      firstMesInput.value = '';
+      if (loadedJson) updateCombinedPreview();
+    } catch (err) {
+      statusEl.style.color = '#f87171';
+      statusEl.textContent = '❌ Invalid Chat JSON file.';
+    }
+  };
+  reader.readAsText(file);
+});
+
+sceneSelect.addEventListener('change', () => {
+  const cand = sceneCandidates[Number(sceneSelect.value)];
+  if (cand) firstMesInput.value = applySceneText(cand.rawText);
+});
+
+personaSheetInput.addEventListener('input', () => {
+  if (!loadedJson) return;
+  const nxTiers = buildNexusMemoryData().chatMemory.tiers;
+  const totalNexus = nxTiers.wiki.length + nxTiers.pinned.length + nxTiers.secrets.length + nxTiers.states.length;
+  nexusBtn.disabled = totalNexus === 0;
+});
+
+coverSelect.addEventListener('change', () => {
+  if (coverSelect.value) {
+    coverUrlInput.value = coverSelect.value;
+    if (!customImageFile) showPreviewUrl(coverSelect.value);
+  }
+});
+
+imgInput.addEventListener('change', (e) => {
+  customImageFile = e.target.files[0] || null;
+  if (customImageFile) {
+    const url = URL.createObjectURL(customImageFile);
+    previewBox.innerHTML = '';
+    const img = document.createElement('img');
+    img.alt = 'Cover preview';
+    img.onload = () => URL.revokeObjectURL(url);
+    img.src = url;
+    previewBox.appendChild(img);
+  } else if (coverUrlInput.value.trim()) {
+    showPreviewUrl(coverUrlInput.value.trim());
+  } else {
+    previewBox.innerHTML = '';
+  }
+});
+
+async function fetchBytesWithTimeout(url, ms = 10000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return { status: res.status, data: null };
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (/^(text\/html|application\/json)/i.test(ctype)) return { status: 415, data: null };
+    const buf = await res.arrayBuffer();
+    if (!buf || buf.byteLength < 100) return { status: 204, data: null };
+    return { status: res.status, data: new Uint8Array(buf) };
+  } catch (err) {
+    return { status: err?.name === 'AbortError' ? 408 : 0, data: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function decodeImageWithTimeout(blob, ms = 10000) {
+  const objUrl = URL.createObjectURL(blob);
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('Image decode timeout'));
+    }, ms);
+    img.onload = () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(objUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('Image decode error'));
+    };
+    img.src = objUrl;
+  });
+}
+
+function detectImageExt(bytes) {
+  if (bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    return 'webp';
+  }
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'png';
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'jpg';
+  }
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return 'gif';
+  }
+  return '';
+}
+
+async function fetchImageBlobWithCorsBypass(url) {
+  if (!isRealImageUrl(url)) return null;
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) {}
+
+  const noProto = url.replace(/^https?:\/\//, '');
+  const candidates = [];
+  if (!host || (corsFailCount.get(host) || 0) < 3) {
+    candidates.push({ url, isDirect: true });
+  }
+  candidates.push({ url: `https://wsrv.nl/?url=${encodeURIComponent(noProto)}&output=webp&q=85`, isDirect: false });
+  candidates.push({ url: `https://corsproxy.io/?${encodeURIComponent(url)}`, isDirect: false });
+
+  for (const cand of candidates) {
+    if (zipRunning && zipStopRequested) return null;
+    const res = await fetchBytesWithTimeout(cand.url, 10000);
+    if (cand.isDirect && host) {
+      if (res.status === 0) {
+        corsFailCount.set(host, (corsFailCount.get(host) || 0) + 1);
+        continue;
+      } else if (res.data) {
+        corsFailCount.set(host, 0);
+      }
+    }
+    if (res.status === 429 && !(zipRunning && zipStopRequested)) {
+      await new Promise(r => setTimeout(r, 500));
+      continue;
+    }
+    if (!res.data) continue;
+    const ext = detectImageExt(res.data);
+    if (!ext) continue;
+    const mimeMap = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif' };
+    return {
+      bytes: res.data,
+      ext,
+      blob: new Blob([res.data], { type: mimeMap[ext] || 'application/octet-stream' })
+    };
+  }
+  return null;
+}
+
+async function fetchImageWithCorsBypass(url) {
+  const fetched = await fetchImageBlobWithCorsBypass(url);
+  if (!fetched) return null;
+  try {
+    const img = await decodeImageWithTimeout(fetched.blob, 10000);
+    if (img.naturalWidth > 0) return img;
+  } catch (e) {}
+  return null;
+}
+
+async function fetchImageAsCompactWebpBytes(url) {
+  const fetched = await fetchImageBlobWithCorsBypass(url);
+  if (!fetched) return null;
+  const { blob, bytes, ext } = fetched;
+
+  if ((ext === 'webp' && bytes.length <= 350000) || (ext === 'jpg' && bytes.length <= 250000) || ext === 'gif') {
+    return { data: bytes, ext };
+  }
+
+  try {
+    const img = await decodeImageWithTimeout(blob, 10000);
+    const natW = img.naturalWidth || img.width || 512;
+    const natH = img.naturalHeight || img.height || 512;
+    const maxDim = 1024;
+    const scale = Math.min(1, maxDim / Math.max(natW, natH));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(natW * scale));
+    c.height = Math.max(1, Math.round(natH * scale));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+
+    const webpBlob = await new Promise(res => c.toBlob(res, 'image/webp', 0.85));
+    if (webpBlob && webpBlob.type === 'image/webp') {
+      const webpBytes = new Uint8Array(await webpBlob.arrayBuffer());
+      if (webpBytes.length < bytes.length || ext === 'png') {
+        return { data: webpBytes, ext: 'webp' };
+      }
+    }
+    return { data: bytes, ext };
+  } catch (e) {
+    return { data: bytes, ext };
+  }
+}
+
+async function buildPngBytes(imgUrl, title) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 768;
+  const ctx = canvas.getContext('2d');
+
+  const drawFallbackArt = () => {
+    const grad = ctx.createLinearGradient(0, 0, 512, 768);
+    grad.addColorStop(0, '#1e1b4b');
+    grad.addColorStop(0.5, '#312e81');
+    grad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 768);
+
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(24, 24, 464, 720);
+
+    ctx.fillStyle = '#f97316';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SCENARIO CARD', 256, 90);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    const words = title.split(' ');
+    let line = '';
+    let y = 320;
+    for (const w of words) {
+      const test = line + w + ' ';
+      if (ctx.measureText(test).width > 420 && line) {
+        ctx.fillText(line.trim(), 256, y);
+        line = w + ' ';
+        y += 44;
+      } else {
+        line = test;
+      }
+    }
+    ctx.fillText(line.trim(), 256, y);
+  };
+
+  let loadedImg = null;
+  let coverSource = 'Generated Fallback';
+  if (customImageFile) {
+    try {
+      loadedImg = await decodeImageWithTimeout(customImageFile, 10000);
+      coverSource = 'Custom Gallery Photo';
+    } catch (e) {}
+  } else if (imgUrl) {
+    loadedImg = await fetchImageWithCorsBypass(imgUrl);
+    if (loadedImg) coverSource = 'Original Scenario Cover Art';
+  }
+
+  if (loadedImg) {
+    const scale = Math.max(canvas.width / loadedImg.width, canvas.height / loadedImg.height);
+    const w = loadedImg.width * scale;
+    const h = loadedImg.height * scale;
+    const x = (canvas.width - w) * 0.5;
+    const y = h > canvas.height ? (canvas.height - h) * 0.22 : (canvas.height - h) * 0.5;
+    ctx.drawImage(loadedImg, x, y, w, h);
+    previewBox.innerHTML = '';
+    const prevImg = document.createElement('img');
+    prevImg.alt = 'Card Cover';
+    prevImg.src = canvas.toDataURL('image/png');
+    previewBox.appendChild(prevImg);
+  } else {
+    drawFallbackArt();
+    previewBox.innerHTML = '';
+    const prevImg = document.createElement('img');
+    prevImg.alt = 'Generated Card Cover';
+    prevImg.src = canvas.toDataURL('image/png');
+    previewBox.appendChild(prevImg);
+  }
+
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), coverSource };
+}
+
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c;
+  }
+  return t;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildStoredZip(files) {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const f of files) {
+    const nameBytes = encoder.encode(f.name);
+    const crc = crc32(f.data);
+    const size = f.data.length;
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    localParts.push(localHeader, f.data);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + size;
+  }
+
+  const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+}
+
+function findIendOffset(pngBytes) {
+  if (pngBytes.length < 24) throw new Error('Invalid PNG buffer');
+  const view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+  let offset = 8;
+  while (offset + 12 <= pngBytes.length) {
+    const len = view.getUint32(offset, false);
+    const t0 = pngBytes[offset + 4];
+    const t1 = pngBytes[offset + 5];
+    const t2 = pngBytes[offset + 6];
+    const t3 = pngBytes[offset + 7];
+    if (t0 === 0x49 && t1 === 0x45 && t2 === 0x4e && t3 === 0x44) {
+      return offset;
+    }
+    offset += 12 + len;
+  }
+  return pngBytes.length - 12;
+}
+
+function normalizeUserMacro(str) {
+  return typeof str === 'string' ? str.replace(/\bUser\b/g, '{{user}}') : str;
+}
+
+function buildAutoScopedRegexes(cardName, raw, apiMain) {
+  const entries = typeof collectAllImageEntries === 'function' ? collectAllImageEntries(raw, apiMain) : [];
+  const cleanName = (cardName || 'Character').replace(/[?<>:\/\\|*"]/g, '').trim();
+  const folder = encodeURIComponent(cleanName);
+  const intimacyCue = "During romantic, intimate, or high-affection scenes with a named character, output [Intimacy: Full Name] on its own line at the start of the scene.";
+  const scripts = [{
+    id: "st-auto-intimacy",
+    scriptName: "Auto - Intimacy Portraits",
+    findRegex: "/\\[intimacy[_:\\s-]+([a-z]+)[_\\s]+([a-z]+)(?:[_\\s]+([a-z]+))?\\]/gi",
+    replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2_$3.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
+    trimStrings: [],
+    placement: Array.of(2),
+    disabled: false,
+    markdownOnly: true,
+    promptOnly: false,
+    runOnEdit: true,
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null
+  }];
+  const seenSlugs = new Set();
+  for (const item of entries) {
+    const rawLabel = (item && item.label ? item.label : '').trim();
+    if (!rawLabel || /^cover:/i.test(rawLabel) || rawLabel === 'Lore Image' || rawLabel === 'Scenario Cover' || rawLabel.toLowerCase() === (cardName || '').trim().toLowerCase() || rawLabel.toLowerCase() === cleanName.toLowerCase()) continue;
+    const slug = rawLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    if (!slug || slug.startsWith('intimacy_') || seenSlugs.has(slug)) continue;
+    seenSlugs.add(slug);
+    const words = rawLabel.split(/\s+/).filter(Boolean);
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const lastW = words[words.length - 1];
+        const skipLast = new Set(["cross","julian","hall","stone","academy","club","house","order","guard","lady","lord"]);
+        const lastAlt = (words.length > 1 && lastW.length >= 4 && !skipLast.has(lastW.toLowerCase())) ? `|${esc(lastW)}` : "";
+        const pat = words.length > 1
+            ? `${esc(words[0])}(?:\\s+${words.slice(1).map(esc).join('\\s+')})?|${esc(rawLabel)}${lastAlt}`
+            : esc(words[0]);
+    scripts.push({
+      id: `st-auto-${slug}`,
+      scriptName: `Auto - ${rawLabel}`,
+      findRegex: `/\\b(${pat})\\b/gi`,
+      replaceString: `<span style="display:inline-flex;align-items:center;gap:6px;vertical-align:middle;"><img src="/characters/${folder}/${slug}.webp" style="width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid #f97316;"><strong>$1</strong></span>`,
+      trimStrings: [],
+      placement: Array.of(2),
+      disabled: false,
+      markdownOnly: true,
+      promptOnly: false,
+      runOnEdit: true,
+      substituteRegex: 0,
+      minDepth: null,
+      maxDepth: null
+    });
+  }
+  return { scripts, intimacyCue };
+}
+
+function embedCcv3InPng(pngBytes, base64Json) {
+  const keyword = new TextEncoder().encode('ccv3');
+  const textBytes = new TextEncoder().encode(base64Json);
+  const chunkData = new Uint8Array(keyword.length + 1 + textBytes.length);
+  chunkData.set(keyword, 0);
+  chunkData[keyword.length] = 0;
+  chunkData.set(textBytes, keyword.length + 1);
+  const chunkType = new TextEncoder().encode('tEXt');
+  const crcInput = new Uint8Array(4 + chunkData.length);
+  crcInput.set(chunkType, 0);
+  crcInput.set(chunkData, 4);
+  const chunkLen = new Uint8Array(4);
+  new DataView(chunkLen.buffer).setUint32(0, chunkData.length, false);
+  const chunkCrc = new Uint8Array(4);
+  new DataView(chunkCrc.buffer).setUint32(0, crc32(crcInput), false);
+  const insertAt = findIendOffset(pngBytes);
+  const out = new Uint8Array(pngBytes.length + 12 + chunkData.length);
+  out.set(pngBytes.subarray(0, insertAt), 0);
+  out.set(chunkLen, insertAt);
+  out.set(chunkType, insertAt + 4);
+  out.set(chunkData, insertAt + 8);
+  out.set(chunkCrc, insertAt + 8 + chunkData.length);
+  out.set(pngBytes.subarray(insertAt), insertAt + 12 + chunkData.length);
+  return out;
+}
+
+function embedCharaInPng(pngBytes, base64Json) {
+  const keyword = new TextEncoder().encode('chara');
+  if (!pngBytes._hasCcv3) {
+    const clone = new Uint8Array(pngBytes);
+    clone._hasCcv3 = true;
+    pngBytes = embedCcv3InPng(clone, base64Json);
+  }
+  const textBytes = new TextEncoder().encode(base64Json);
+  const chunkData = new Uint8Array(keyword.length + 1 + textBytes.length);
+  chunkData.set(keyword, 0);
+  chunkData[keyword.length] = 0;
+  chunkData.set(textBytes, keyword.length + 1);
+
+  const chunkType = new TextEncoder().encode('tEXt');
+  const crcInput = new Uint8Array(4 + chunkData.length);
+  crcInput.set(chunkType, 0);
+  crcInput.set(chunkData, 4);
+  const crc = crc32(crcInput);
+
+  const fullChunk = new Uint8Array(12 + chunkData.length);
+  const view = new DataView(fullChunk.buffer);
+  view.setUint32(0, chunkData.length, false);
+  fullChunk.set(chunkType, 4);
+  fullChunk.set(chunkData, 8);
+  view.setUint32(8 + chunkData.length, crc, false);
+
+  const iendOffset = findIendOffset(pngBytes);
+  const out = new Uint8Array(pngBytes.length + fullChunk.length);
+  out.set(pngBytes.subarray(0, iendOffset), 0);
+  out.set(fullChunk, iendOffset);
+  out.set(pngBytes.subarray(iendOffset), iendOffset + fullChunk.length);
+  return out;
+}
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 8192) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+  }
+  return btoa(chunks.join(''));
+}
+
+function toArrayOfStrings(val) {
+  if (Array.isArray(val)) return val.map(v => String(v || '').trim()).filter(Boolean);
+  if (typeof val === 'string') return val.split(',').map(s => s.trim()).filter(Boolean);
+  return [];
+}
+
+function toEntriesList(src) {
+  if (!src) return [];
+  if (Array.isArray(src)) return src;
+  if (typeof src === 'object') return Object.values(src);
+  return [];
+}
+
+function nmUid(prefix, idx) {
+  return `${prefix}_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function collectNormalizedLore() {
+  const apiMain = detectedApiMain || {};
+  const name = nameInput.value.trim() || 'Imported Scenario';
+  const baseDesc = descInput.value.trim();
+
+  let firstMes = firstMesInput.value.trim();
+  const altGreetingsSet = new Set(
+    (Array.isArray(apiMain.alternate_greetings) ? apiMain.alternate_greetings : [])
+      .filter(g => typeof g === 'string' && g.trim())
+      .map(g => applySceneText(g))
+  );
+
+  const rawLore = [
+    ...(loadedJson?.fullLoreAndCharacters || []),
+    ...(loadedJson?.openedModalLore || []),
+    ...(loadedChatJson?.fullLoreAndCharacters || []),
+    ...(loadedChatJson?.openedModalLore || []),
+    ...toEntriesList(apiMain.lore_pieces),
+    ...toEntriesList(apiMain.lorePieces),
+    ...toEntriesList(apiMain.story_cards),
+    ...toEntriesList(apiMain.storyCards),
+    ...toEntriesList(apiMain.lore),
+    ...toEntriesList(apiMain.loreEntries),
+    ...toEntriesList(apiMain.worldInfo),
+    ...toEntriesList(apiMain.world_info),
+    ...toEntriesList(apiMain.characters),
+    ...toEntriesList(apiMain.locations),
+    ...toEntriesList(apiMain.factions),
+    ...toEntriesList(apiMain.rules),
+    ...toEntriesList(apiMain.monsters),
+    ...toEntriesList(apiMain.lorebook?.entries),
+    ...toEntriesList(loadedJson?.data?.character_book?.entries),
+    ...toEntriesList(loadedJson?.character_book?.entries)
+  ];
+
+  const seenLore = new Set();
+    const isPlatformBadge = item => JSON.stringify(item).includes("profile-badges/");
+  const normalizedEntries = [];
+  const catKeywords = /^(character|location|faction|monster|rule|rules|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
+
+  rawLore.forEach((item) => {
+    if (!item || typeof item !== 'object' || isPlatformBadge(item)) return;
+    const role = (item.role || item.sender || '').toString().toLowerCase();
+    if (['user', 'assistant', 'bot', 'ai', 'model', 'system'].includes(role) || item.is_bot !== undefined || item.is_user !== undefined || item.isBot !== undefined || item.isUser !== undefined) {
+      return;
+    }
+
+    let entryName = '';
+    let content = '';
+    let keys = [];
+    let secondaryKeys = [];
+    let category = '';
+
+    if (item.signature && item.fullText) {
+      const sigParts = item.signature.split('|').map(s => s.trim()).filter(Boolean);
+      if (sigParts.length >= 2 && catKeywords.test(sigParts[0])) {
+        category = sigParts[0];
+        entryName = sigParts[1];
+      } else if (sigParts.length >= 2 && catKeywords.test(sigParts[1])) {
+        entryName = sigParts[0];
+        category = sigParts[1];
+      } else {
+        entryName = sigParts[0] || `Entry ${normalizedEntries.length + 1}`;
+      }
+      content = item.fullText.trim();
+      keys = [entryName];
+    } else {
+      entryName = (item.comment || item.name || item.title || (typeof item.key === 'string' ? item.key : '') || `Entry ${normalizedEntries.length + 1}`).toString().trim();
+      const _d=(item.description||item.summary||'').toString().trim(),_b=(item.content||item.entry||item.text||item.value||item.personality||item.details||item.backstory||'').toString().trim();content=(_d&&_b&&_d!==_b&&!_b.startsWith(_d))?`${_d}\n\n${_b}`:(_b||_d);
+      category = (item.category || item.type || '').toString().trim();
+
+      keys = toArrayOfStrings(item.keys ?? item.triggers ?? item.key);
+      secondaryKeys = toArrayOfStrings(item.secondary_keys ?? item.keysecondary);
+    }
+
+    if (!content || content.length < 12) return;
+    if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && (!category || content === baseDesc)) return;
+
+    const dedupKey = entryName.toLowerCase() + '::' + content.slice(0, 80);
+    if (seenLore.has(dedupKey)) return;
+    seenLore.add(dedupKey);
+
+    if (/^(starts?|greetings?|openings?)$/i.test(category) && content.length > 180) {
+      const cleanStart = applySceneText(content);
+      if (!firstMes) firstMes = cleanStart;
+      else if (cleanStart !== firstMes) altGreetingsSet.add(cleanStart);
+      return;
+    }
+
+    const hadExplicitKeys = keys.length > 0;
+    const isConstant =
+      item.constant === true ||
+      (/^(rule|rules|system|mechanic|mechanics|guideline|guidelines|instruction|instructions|world rule)/i.test(category) && !hadExplicitKeys);
+
+    const finalKeys = Array.from(new Set(hadExplicitKeys ? keys : [entryName]));
+    const isEnabled = item.enabled !== undefined ? Boolean(item.enabled) : (item.disable !== undefined ? !item.disable : true);
+    const insertionOrder = Number.isFinite(Number(item.insertion_order ?? item.order))
+      ? Number(item.insertion_order ?? item.order)
+      : 100 + normalizedEntries.length;
+
+    normalizedEntries.push({
+      entryName,
+      content,
+      category,
+      keys: finalKeys,
+      secondaryKeys,
+      isConstant,
+      isEnabled,
+      insertionOrder,
+      position: item.position === 'after_char' || item.position === 1 ? 'after_char' : 'before_char',
+      caseSensitive: item.case_sensitive ?? false,
+      priority: item.priority ?? 10
+    });
+  });
+
+  const altGreetings = Array.from(altGreetingsSet).filter(g => g && g !== firstMes);
+  return { firstMes, altGreetings, normalizedEntries };
+}
+
+function classifyNexusTier(entry) {
+  const cat = (entry.category || '').trim();
+  const title = (entry.entryName || '').trim();
+
+  if (/\b(secret|secrets|conspiracy|conspiracies|hidden|intimacy|nsfw|fetish|kink|romance\s*rule|taboo|classified|spoiler)\b/i.test(cat)) {
+    return 'secrets';
+  }
+  if ((!cat || /^(lore|rule|rules|entry|other|general)$/i.test(cat)) && /\b(secret\s*lore|secret\s*plot|conspiracy|intimacy|hidden\s*truth|classified)\b/i.test(title)) {
+    return 'secrets';
+  }
+
+  if (/\b(rule|rules|world\s*rule|magic|magic\s*system|mana|rank|ranks|ranking|power\s*system|tier|system|mechanic|mechanics|combat|law|laws|canon|guideline|guidelines)\b/i.test(cat)) {
+    return 'pinned';
+  }
+  if ((!cat || /^(lore|world|entry|other|general)$/i.test(cat)) && /\b(world\s*rules?|magic\s*system|mana\s*system|ranks?|ranking\s*system|power\s*system|combat\s*rules?|academy\s*rules?|grading\s*system|system\s*rules?)\b/i.test(title)) {
+    return 'pinned';
+  }
+
+  return 'wiki';
+}
+
+function parsePlayerSheetToState(sheetText) {
+  const raw = (sheetText || '').trim();
+  if (!raw) return null;
+
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const fields = {
+    character: '',
+    location: '',
+    mood: '',
+    status: '',
+    inventory: '',
+    relationships: '',
+    goals: ''
+  };
+  const extraParts = [];
+
+  for (const line of lines) {
+    const cleanLine = line.replace(/^start\d*\s*[:.-]\s*/i, '').trim();
+    const m = cleanLine.match(/^([A-Za-z][A-Za-z0-9\s/_-]{1,28})\s*:\s*(.+)$/);
+    if (m) {
+      const k = m[1].trim().toLowerCase();
+      const v = m[2].trim();
+      if (/^(name|character|persona|player|mc)$/i.test(k) && !fields.character) {
+        fields.character = v;
+        continue;
+      }
+      if (/^(location|place|setting|where)$/i.test(k)) {
+        fields.location = v;
+      } else if (/^(mood|emotion|demeanor|attitude)$/i.test(k)) {
+        fields.mood = v;
+      } else if (/^(status|condition|health|hp|rank|class|tier)$/i.test(k)) {
+        fields.status = fields.status ? `${fields.status}; ${m[1].trim()}: ${v}` : v;
+      } else if (/^(inventory|items|gear|equipment|belongings|gold|money|currency)$/i.test(k)) {
+        fields.inventory = fields.inventory ? `${fields.inventory}; ${v}` : v;
+      } else if (/^(relationships?|allies|bonds?|family)$/i.test(k)) {
+        fields.relationships = v;
+      } else if (/^(goals?|objectives?|motivation|ambition|quest)$/i.test(k)) {
+        fields.goals = v;
+      }
+      extraParts.push(`${m[1].trim()}: ${v}`);
+    } else if (cleanLine) {
+      extraParts.push(cleanLine);
+    }
+  }
+
+  return {
+    character: fields.character || 'Player',
+    location: fields.location,
+    mood: fields.mood,
+    status: fields.status,
+    inventory: fields.inventory,
+    relationships: fields.relationships,
+    goals: fields.goals,
+    content: extraParts.join(' | ') || raw
+  };
+}
+
+function buildNexusMemoryData() {
+  const { normalizedEntries } = collectNormalizedLore();
+  const now = Date.now();
+  const wiki = [];
+  const pinned = [];
+  const secrets = [];
+  const states = [];
+
+  normalizedEntries.forEach((e, idx) => {
+    const tier = classifyNexusTier(e);
+    if (tier === 'secrets') {
+      secrets.push({
+        id: nmUid('sec', idx),
+        title: e.entryName,
+        secret: e.content,
+        knownBy: [],
+        unknownTo: [],
+        severity: 'medium',
+        keywords: e.keys,
+        msgIndex: 0,
+        timestamp: now,
+        pinned: false,
+        manualEdited: true
+      });
+    } else if (tier === 'pinned') {
+      pinned.push({
+        id: nmUid('pin', idx),
+        title: e.entryName,
+        content: normalizeUserMacro(e.content),
+        category: 'Canon',
+        msgIndex: 0,
+        timestamp: now,
+        pinned: true,
+        manualEdited: true
+      });
+    } else {
+      wiki.push({
+        id: nmUid('wik', idx),
+        name: e.entryName,
+        category: e.category || 'Lore',
+        aliases: [],
+        keywords: e.keys,
+        content: e.content,
+        knownBy: [],
+        msgIndex: 0,
+        timestamp: now,
+        pinned: false,
+        manualEdited: true
+      });
+    }
+  });
+
+  const parsedPlayer = parsePlayerSheetToState(personaSheetInput.value);
+  if (parsedPlayer) {
+    states.push({
+      id: nmUid('sta', 0),
+      character: parsedPlayer.character,
+      location: parsedPlayer.location,
+      mood: parsedPlayer.mood,
+      status: parsedPlayer.status,
+      inventory: parsedPlayer.inventory,
+      relationships: parsedPlayer.relationships,
+      goals: parsedPlayer.goals,
+      content: parsedPlayer.content,
+      msgIndex: 0,
+      timestamp: now,
+      pinned: false,
+      manualEdited: true
+    });
+  }
+
+  return {
+    exportedAt: new Date().toISOString(),
+    version: 1,
+    chatMemory: {
+      version: 1,
+      lastProcessedMsgIdx: -1,
+      lastProcessedMsgHash: 'empty',
+      tiers: {
+        recaps: [],
+        chapters: [],
+        wiki,
+        states,
+        secrets,
+        pinned
+      },
+      cacheLock: {
+        snapshotText: '',
+        snapshotHash: '',
+        turnsRemaining: 0,
+        hits: 0,
+        lockedAtMsgIdx: -1
+      },
+      checkpoints: [],
+      stats: {
+        done: wiki.length + pinned.length + secrets.length + states.length,
+        skip: 0,
+        dedup: 0
+      }
+    }
+  };
+}
+
+function buildStV2CardData({ includeLorebook = true } = {}) {
+  const apiMain = detectedApiMain || {};
+  const name = nameInput.value.trim() || 'Imported Scenario';
+  const baseDesc = descInput.value.trim();
+  const personaSheet = personaSheetInput.value.trim();
+
+  const descParts = [];
+  if (baseDesc) descParts.push(baseDesc);
+  if (personaSheet) descParts.push(`[Player Character Sheet]\n${personaSheet}`);
+  const description = descParts.join('\n\n').trim();
+
+  const personality = personalityInput.value.trim();
+  const scenarioText = scenarioInput.value.trim();
+  const mesExample = mesExampleInput.value.trim();
+  const systemPrompt = systemPromptInput.value.trim();
+  const postHistory = postHistoryInput.value.trim();
+
+  const { firstMes, altGreetings, normalizedEntries } = collectNormalizedLore();
+
+  const bookEntries = includeLorebook
+    ? normalizedEntries.map((e, idx) => ({
+        id: idx,
+        keys: e.keys,
+        secondary_keys: e.secondaryKeys,
+        comment: e.category && !e.entryName.startsWith(`[${e.category}]`) ? `[${e.category}] ${e.entryName}` : e.entryName,
+        name: e.entryName,
+        content: e.content,
+        constant: e.isConstant,
+        selective: e.secondaryKeys.length > 0,
+        insertion_order: e.insertionOrder,
+        enabled: e.isEnabled,
+        position: e.position,
+        case_sensitive: e.caseSensitive,
+        priority: e.priority,
+        extensions: {
+          position: e.position === 'after_char' ? 1 : 0,
+          exclude_recursion: false,
+          display_index: idx,
+          probability: 100,
+          useProbability: true,
+          depth: 4,
+          selectiveLogic: 0,
+          group: '',
+          group_override: false,
+          group_weight: 100,
+          prevent_recursion: false,
+          delay_until_recursion: false,
+          scan_depth: null,
+          match_whole_words: null,
+          use_group_scoring: false,
+          case_sensitive: null,
+          automation_id: '',
+          role: 0,
+          vectorized: false
+        }
+      }))
+    : [];
+
+  const creatorNotes = [
+    creatorNotesInput.value.trim(),
+    !firstMes
+      ? (includeLorebook
+          ? `Note: No opening greeting was found in the backup, so only the scenario details and ${bookEntries.length} Lorebook entries were exported.`
+          : 'Note: No opening greeting was found in the backup; lore entries are exported via Nexus Memory JSON.')
+      : ''
+  ].filter(Boolean).join('\n\n') || 'Built via SillyTavern PNG Card Maker v3.29';
+
+  const tags = Array.isArray(apiMain.tags)
+    ? apiMain.tags.map(t => typeof t === 'string' ? t : (t.name || t.label || t.slug)).filter(Boolean)
+    : ['Imported'];
+
+  const creator = apiMain.author?.username || apiMain.creator_name || apiMain.creator || apiMain.user__username || 'Imported';
+
+  const dataBlock = {
+    name: name,
+    description: normalizeUserMacro(description),
+    personality: normalizeUserMacro(personality),
+    scenario: scenarioText,
+    first_mes: normalizeUserMacro(firstMes),
+    mes_example: mesExample,
+    creator_notes: creatorNotes,
+    system_prompt: systemPrompt,
+    post_history_instructions: (() => { const auto = buildAutoScopedRegexes(name, typeof loadedJson !== 'undefined' ? loadedJson : null, detectedApiMain); return auto.scripts.length > 1 && !(postHistory || '').includes('[Intimacy:') ? [postHistory, auto.intimacyCue].filter(Boolean).join('\n\n') : postHistory; })(),
+    alternate_greetings: altGreetings,
+    tags: tags,
+    creator: creator,
+    character_version: '1.0',
+        extensions: (() => {
+          const auto = buildAutoScopedRegexes(name, typeof loadedJson !== 'undefined' ? loadedJson : null, detectedApiMain);
+          return auto.scripts.length > 1 ? { regex_scripts: auto.scripts } : {};
+        })()
+  };
+
+  if (bookEntries.length > 0) {
+    dataBlock.character_book = {
+      name: `${name} Lorebook`,
+      description: `Imported world info for ${name}`,
+      scan_depth: 50,
+      token_budget: 2048,
+      recursive_scanning: false,
+      extensions: {},
+      entries: bookEntries
+    };
+  }
+
+  return {
+    name: name,
+    description: description,
+    personality: personality,
+    scenario: scenarioText,
+    first_mes: firstMes,
+    mes_example: mesExample,
+    creatorcomment: creatorNotes,
+    tags: tags,
+    spec: 'chara_card_v2',
+    spec_version: '2.0',
+    data: dataBlock
+  };
+}
+
+function toStandaloneWorldInfo(characterBook) {
+  const entriesObj = {};
+  (characterBook?.entries || []).forEach((e, i) => {
+    entriesObj[String(i)] = {
+      uid: i,
+      key: e.keys,
+      keysecondary: e.secondary_keys || [],
+      comment: e.comment || e.name || `Entry ${i + 1}`,
+      content: e.content,
+      constant: Boolean(e.constant),
+      vectorized: false,
+      selective: Boolean(e.selective),
+      selectiveLogic: 0,
+      addMemo: true,
+      order: e.insertion_order ?? 100,
+      position: e.position === 'after_char' ? 1 : 0,
+      disable: !e.enabled,
+      excludeRecursion: false,
+      preventRecursion: false,
+      delayUntilRecursion: false,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      scanDepth: null,
+      caseSensitive: e.case_sensitive ?? null,
+      matchWholeWords: null,
+      useGroupScoring: null,
+      automationId: '',
+      role: null,
+      sticky: 0,
+      cooldown: 0,
+      delay: 0,
+      displayIndex: i
+    };
+  });
+  return { entries: entriesObj };
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+convertBtn.addEventListener('click', async () => {
+  if (!loadedJson) return;
+  corsFailCount.clear();
+  convertBtn.disabled = true;
+  convertBtn.textContent = '⏳ Merging Files & Building PNG Card...';
+
+  try {
+    const includeLore = !skipCardLorebookChk.checked;
+    const stV2Card = buildStV2CardData({ includeLorebook: includeLore });
+    const name = stV2Card.name;
+    const loreCount = stV2Card.data.character_book?.entries?.length || 0;
+    const coverUrl = coverUrlInput.value.trim();
+
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrl, name);
+    const b64Payload = utf8ToBase64(JSON.stringify(stV2Card));
+    const finalPng = embedCharaInPng(pngBase, b64Payload);
+
+    const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([finalPng], { type: 'image/png' }), `${safeName}_SillyTavern_Card.png`);
+
+    statusEl.style.color = '#34d399';
+    statusEl.textContent =
+      `✅ Built Merged PNG Card: "${name}"!\n` +
+      `• Cover Image: ${coverSource}\n` +
+      `• First Message: ${stV2Card.first_mes ? stV2Card.first_mes.length + ' chars' : 'Empty (ready for custom start)'}\n` +
+      `• Alternate Greetings: ${stV2Card.data.alternate_greetings.length}\n` +
+      `• Embedded V2 Lorebook: ${includeLore ? loreCount + ' entries' : 'Skipped (Use Nexus Memory JSON)'}`;
+  } catch (err) {
+    console.error(err);
+    statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building PNG: ' + err.message;
+  } finally {
+    convertBtn.disabled = false;
+    convertBtn.textContent = 'Build & Download SillyTavern PNG Card';
+  }
+});
+
+nexusBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  const nxData = buildNexusMemoryData();
+  const t = nxData.chatMemory.tiers;
+  const total = t.wiki.length + t.pinned.length + t.secrets.length + t.states.length;
+  if (total === 0) return;
+
+  const name = nameInput.value.trim() || 'Imported_Scenario';
+  const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+  triggerDownload(
+    new Blob([JSON.stringify(nxData, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${safeName}_NexusMemory.json`
+  );
+
+  statusEl.style.color = '#38bdf8';
+  statusEl.textContent =
+    `✅ Downloaded Nexus Memory JSON: "${safeName}_NexusMemory.json"!\n` +
+    `• Dynamic Wiki: ${t.wiki.length} | Pinned Canon: ${t.pinned.length} | Secrets: ${t.secrets.length} | Player State: ${t.states.length}\n` +
+    `• Settings omitted (your saved Nexus Memory extension settings will stay untouched on import).`;
+});
+
+jsonCardBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  const stV2Card = buildStV2CardData({ includeLorebook: !skipCardLorebookChk.checked });
+  const safeName = stV2Card.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+  triggerDownload(
+    new Blob([JSON.stringify(stV2Card, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${safeName}_SillyTavern_Card_v2.json`
+  );
+  statusEl.style.color = '#34d399';
+  statusEl.textContent = `✅ Downloaded V2 Card JSON: "${safeName}_SillyTavern_Card_v2.json"`;
+});
+
+lorebookBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  const stV2Card = buildStV2CardData({ includeLorebook: true });
+  const worldInfo = toStandaloneWorldInfo(stV2Card.data.character_book);
+  const count = Object.keys(worldInfo.entries).length;
+  if (count === 0) return;
+  const safeName = stV2Card.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+  triggerDownload(
+    new Blob([JSON.stringify(worldInfo, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${safeName}_WorldInfo_${count}entries.json`
+  );
+  statusEl.style.color = '#34d399';
+  statusEl.textContent = `✅ Downloaded Standalone SillyTavern World Info (${count} entries)!`;
+});
+
+zipBtn.addEventListener('click', async () => {
+  if (zipRunning) {
+    zipStopRequested = true;
+    zipBtn.disabled = true;
+    zipBtn.textContent = '⏳ Stopping & Saving ZIP...';
+    return;
+  }
+  if (!detectedImageEntries.length) return;
+
+  corsFailCount.clear();
+  zipRunning = true;
+  zipStopRequested = false;
+  convertBtn.disabled = true;
+  zipBtn.textContent = '⏹ Stop & Save Images Downloaded So Far';
+
+  const entriesSnapshot = [...detectedImageEntries];
+
+  try {
+    const results = new Array(entriesSnapshot.length);
+    let nextIdx = 0;
+    let processedCount = 0;
+    let okCount = 0;
+    let totalBytes = 0;
+
+    const worker = async () => {
+      while (!zipStopRequested) {
+        const i = nextIdx++;
+        if (i >= entriesSnapshot.length) break;
+        const entry = entriesSnapshot[i];
+        const res = await fetchImageAsCompactWebpBytes(entry.url);
+        processedCount++;
+        if (res) {
+          okCount++;
+          totalBytes += res.data.length;
+          results[i] = { entry, res };
+        }
+        statusEl.style.color = '#a5b4fc';
+        statusEl.textContent =
+          `⏳ Downloading WebP Images (${processedCount}/${entriesSnapshot.length} checked, ${okCount} saved) • ${(totalBytes / 1048576).toFixed(1)} MB...\n` +
+          `• Latest: ${entry.label || entry.url}`;
+      }
+    };
+
+    const concurrency = Math.min(3, entriesSnapshot.length);
+    await Promise.all(Array.from({ length: concurrency }, worker));
+
+    const zipFiles = [];
+    const usedNames = new Set();
+    let savedCount = 0;
+
+    for (let i = 0; i < results.length; i++) {
+      const item = results[i];
+      if (!item) continue;
+      const { entry, res } = item;
+
+      let baseName = (entry.label || `image_${i + 1}`)
+        .replace(/^Cover:\s*/i, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || `image_${i + 1}`;
+
+      let fileName = `${baseName}.${res.ext}`;
+      let suffix = 2;
+      while (usedNames.has(fileName)) {
+        fileName = `${baseName}_${suffix++}.${res.ext}`;
+      }
+      usedNames.add(fileName);
+
+      zipFiles.push({ name: fileName, data: res.data });
+      if (savedCount === 0 && !usedNames.has(`neutral.${res.ext}`)) {
+        usedNames.add(`neutral.${res.ext}`);
+        zipFiles.push({ name: `neutral.${res.ext}`, data: res.data });
+      }
+      savedCount++;
+    }
+
+    if (zipFiles.length === 0) {
+      throw new Error('Could not fetch any external images (CDN blocked or offline).');
+    }
+
+    const zipBlob = buildStoredZip(zipFiles);
+    const totalMb = (zipBlob.size / 1048576).toFixed(2);
+    const safeName = (nameInput.value.trim() || 'Scenario').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(zipBlob, `${safeName}_SillyTavern_Sprites_WebP_${savedCount}imgs.zip`);
+
+    statusEl.style.color = '#34d399';
+    statusEl.textContent =
+      `✅ Downloaded Compact WebP ZIP: "${safeName}_SillyTavern_Sprites_WebP_${savedCount}imgs.zip" (${totalMb} MB)!\n` +
+      `• Saved ${savedCount} unique NPC/lore images (+ neutral fallback)${zipStopRequested ? ' [stopped early]' : ''}.\n` +
+      `• Load into Extensions → Character Expressions (ZIP) or extract your favorites into Character Gallery!`;
+  } catch (err) {
+    console.error(err);
+    statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Image ZIP: ' + err.message;
+  } finally {
+    zipRunning = false;
+    zipStopRequested = false;
+    zipBtn.textContent = 'Download All NPC & Lore Images (.zip, Compact WebP)';
+    zipBtn.disabled = detectedImageEntries.length === 0;
+    convertBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
