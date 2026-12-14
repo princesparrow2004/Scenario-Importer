@@ -2105,6 +2105,20 @@ function buildNexusMemoryData() {
     });
   }
 
+  const playerCanon = personaSheetInput.value.trim();
+  if (playerCanon) {
+    pinned.push({
+      id: nmUid('pin', 'player-canon'),
+      title: `${parsedPlayer?.character || 'Player'} — Player Canon`,
+      content: playerCanon,
+      category: 'Player Canon',
+      msgIndex: 0,
+      timestamp: now,
+      pinned: true,
+      manualEdited: true
+    });
+  }
+
   // FIX: Omit "settings" key entirely so importing never touches user settings
   return {
     exportedAt: new Date().toISOString(),
@@ -2124,6 +2138,7 @@ function buildNexusMemoryData() {
       cacheLock: {
         snapshotText: '',
         snapshotHash: '',
+        settingsSig: '',
         turnsRemaining: 0,
         hits: 0,
         lockedAtMsgIdx: -1
