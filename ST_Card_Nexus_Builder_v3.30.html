@@ -1855,6 +1855,14 @@ function nmUid(prefix, idx) {
   return `${prefix}_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function normalizeContentForDedup(content) {
+  // Normalize harmless whitespace differences consistently for dedup comparison
+  // without altering meaningful content. Uses the complete normalized content,
+  // not just a leading slice, so entries differing after the first 80 characters
+  // remain distinct.
+  return (content || '').toString().replace(/\s+/g, ' ').trim();
+}
+
 function collectNormalizedLore() {
   const apiMain = detectedApiMain || {};
   const name = nameInput.value.trim() || 'Imported Scenario';
@@ -1933,7 +1941,7 @@ function collectNormalizedLore() {
     if (!content || content.length < 12) return;
     if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && (!category || content === baseDesc)) return;
 
-    const dedupKey = entryName.toLowerCase() + '::' + content.slice(0, 80);
+    const dedupKey = entryName.toLowerCase() + '::' + normalizeContentForDedup(content);
     if (seenLore.has(dedupKey)) return;
     seenLore.add(dedupKey);
 
@@ -1973,7 +1981,26 @@ function collectNormalizedLore() {
   // Map captured scenario/character root fields into Nexus Memory entries (additive, backward compatible).
   // These never override the separate Chat/First-Scene backup for First Message.
   const scenarioRoot = loadedJson?.scenarioRoot || {};
-  const srToText = (v) => (Array.isArray(v) ? v.join('\n\n') : typeof v === 'string' ? v : '');
+
+  // Extract meaningful textual content from a scenarioRoot value without blindly
+  // converting objects into "[object Object]". Handles strings, arrays of strings,
+  // arrays of structured objects, and individual structured objects using observed
+  // text properties. Bounded traversal; no generic recursive object dump.
+  function extractTextValue(v) {
+    if (typeof v === 'string') return v;
+    if (Array.isArray(v)) return v.map(extractTextValue).filter(Boolean).join('\n\n');
+    if (v && typeof v === 'object') {
+      const parts = [];
+      for (const k of ['title', 'name', 'content', 'text', 'description', 'summary', 'body', 'prompt', 'scenario']) {
+        const val = v[k];
+        if (typeof val === 'string' && val.trim()) parts.push(val.trim());
+        else if (Array.isArray(val)) parts.push(val.map(extractTextValue).filter(Boolean).join(' '));
+      }
+      return parts.join('\n\n');
+    }
+    return '';
+  }
+  const srToText = (v) => extractTextValue(v);
   const srEntries = [
     { entryName: 'Tagline', content: srToText(scenarioRoot.tagline), category: 'Lore', keys: ['tagline'] },
     { entryName: 'Description', content: srToText(scenarioRoot.description), category: 'Lore', keys: ['description'] },
@@ -1991,7 +2018,7 @@ function collectNormalizedLore() {
     if (!content || content.length < 12) continue;
     const entryName = se.entryName;
     if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && content === baseDesc) continue;
-    const dedupKey = entryName.toLowerCase() + '::' + content.slice(0, 80);
+    const dedupKey = entryName.toLowerCase() + '::' + normalizeContentForDedup(content);
     if (seenLore.has(dedupKey)) continue;
     seenLore.add(dedupKey);
     const finalKeys = Array.from(new Set(se.keys));
