@@ -327,6 +327,7 @@ function findTargetScenario(raw, fallbackTitle) {
 
   if (raw.apiPackets) walk(raw.apiPackets);
   if (raw.browserStorage) walk(raw.browserStorage);
+  if (raw.scenarioRoot) walk(raw.scenarioRoot);
   candidates.sort((a, b) => b.score - a.score);
   return candidates.length > 0 ? candidates[0].obj : null;
 }
@@ -1124,25 +1125,38 @@ function populateEditorFields(name) {
   const domParsed = parseTargetDom(loadedJson, name);
 
   const richTexts = (loadedJson?.domSnapshot?.richEditors || []).map(r => r.value).filter(Boolean);
+  const sr = loadedJson?.scenarioRoot || {};
+  // Best non-empty text captured for a Customize/Edit tab (rich editors, then textareas).
+  const tabText = (tab) => {
+    if (!tab) return '';
+    const vals = [];
+    if (Array.isArray(tab.richEditors)) tab.richEditors.forEach(r => { if (r && r.value) vals.push(r.value); });
+    if (Array.isArray(tab.textareas)) tab.textareas.forEach(t => { if (t && t.value) vals.push(t.value); });
+    return vals.join('\n\n').trim();
+  };
   const tagline = (
     apiMain.tagline ||
     apiMain.short_description ||
     apiMain.summary ||
     (apiMain.title && apiMain.name && apiMain.title !== apiMain.name ? apiMain.title : '') ||
+    sr.tagline ||
     domParsed.tagline ||
     ''
   ).trim();
-  const mainDesc = (details.textareas?.[0]?.value || apiMain.description || richTexts[0] || '').trim();
+  const mainDesc = (details.textareas?.[0]?.value || apiMain.description || sr.description || richTexts[0] || tabText(details) || '').trim();
   const descParts = [];
   if (tagline) descParts.push(tagline);
   if (mainDesc && mainDesc !== tagline) descParts.push(mainDesc);
   if (descParts.length === 0 && domParsed.overviewText) descParts.push(domParsed.overviewText);
 
   descInput.value = descParts.join('\n\n').trim();
-  personalityInput.value = (apiMain.personality || '').trim();
+  personalityInput.value = (apiMain.personality || sr.personality || tabText(tabs.Characters) || '').trim();
   scenarioInput.value = (
     story.textareas?.map(t => t.value).filter(Boolean).join('\n\n') ||
+    tabText(tabs.Plot) ||
+    tabText(tabs.World) ||
     apiMain.scenario ||
+    sr.scenario ||
     apiMain.story ||
     apiMain.backStory ||
     apiMain.plot ||
@@ -1156,10 +1170,14 @@ function populateEditorFields(name) {
     apiMain.example_dialogs ||
     apiMain.example_dialogue ||
     apiMain.definition ||
+    sr.example_dialogs ||
     ''
   ).trim();
   systemPromptInput.value = (
     settings.textareas?.map(t => t.value).filter(Boolean).join('\n\n') ||
+    tabText(tabs.Style) ||
+    tabText(tabs.Advanced) ||
+    sr.systemPrompt ||
     apiMain.system_prompt ||
     apiMain.systemPrompt ||
     apiMain.custom_instructions ||
@@ -1951,6 +1969,47 @@ function collectNormalizedLore() {
       priority: item.priority ?? 10
     });
   });
+
+  // Map captured scenario/character root fields into Nexus Memory entries (additive, backward compatible).
+  // These never override the separate Chat/First-Scene backup for First Message.
+  const scenarioRoot = loadedJson?.scenarioRoot || {};
+  const srToText = (v) => (Array.isArray(v) ? v.join('\n\n') : typeof v === 'string' ? v : '');
+  const srEntries = [
+    { entryName: 'Tagline', content: srToText(scenarioRoot.tagline), category: 'Lore', keys: ['tagline'] },
+    { entryName: 'Description', content: srToText(scenarioRoot.description), category: 'Lore', keys: ['description'] },
+    { entryName: 'Scenario', content: srToText(scenarioRoot.scenario), category: 'World', keys: ['scenario'] },
+    { entryName: 'Personality', content: srToText(scenarioRoot.personality), category: 'Canon', keys: ['personality'] },
+    { entryName: 'Character Definition', content: srToText(scenarioRoot.definition), category: 'Canon', keys: ['definition'] },
+    { entryName: 'System Prompt', content: srToText(scenarioRoot.systemPrompt), category: 'Canon', keys: ['systemPrompt'] },
+    { entryName: 'Rules', content: srToText(scenarioRoot.rules), category: 'Rules', keys: ['rules'] },
+    { entryName: 'Plot Components', content: srToText(scenarioRoot.plotComponents), category: 'Plot', keys: ['plotComponents'] },
+    { entryName: 'Example Dialogue', content: srToText(scenarioRoot.example_dialogs), category: 'Example', keys: ['example_dialogs'] },
+    { entryName: 'Opening / Greeting', content: srToText(scenarioRoot.customGreeting || scenarioRoot.greeting || scenarioRoot.first_message), category: 'Opening', keys: ['greeting'] }
+  ];
+  for (const se of srEntries) {
+    const content = (se.content || '').trim();
+    if (!content || content.length < 12) continue;
+    const entryName = se.entryName;
+    if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && content === baseDesc) continue;
+    const dedupKey = entryName.toLowerCase() + '::' + content.slice(0, 80);
+    if (seenLore.has(dedupKey)) continue;
+    seenLore.add(dedupKey);
+    const finalKeys = Array.from(new Set(se.keys));
+    const isConstant = /^(rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule)/i.test(se.category);
+    normalizedEntries.push({
+      entryName,
+      content,
+      category: se.category,
+      keys: finalKeys,
+      secondaryKeys: [],
+      isConstant,
+      isEnabled: true,
+      insertionOrder: 100 + normalizedEntries.length,
+      position: 'before_char',
+      caseSensitive: false,
+      priority: 10
+    });
+  }
 
   const altGreetings = Array.from(altGreetingsSet).filter(g => g && g !== firstMes);
   return { firstMes, altGreetings, normalizedEntries };
