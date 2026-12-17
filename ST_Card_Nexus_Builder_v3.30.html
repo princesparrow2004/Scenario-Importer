@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Any-Site Backup → SillyTavern PNG Card &amp; Nexus Memory Maker (v3.30)</title>
+<title>Scenario Importer v2 — PNG, JSON &amp; ICA Package</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background: #111827; color: #f3f4f6; padding: 18px; max-width: 700px; margin: 0 auto; }
   h1 { font-size: 1.3rem; color: #f97316; margin-bottom: 6px; }
@@ -40,8 +40,8 @@
 </style>
 </head>
 <body>
-  <h1>Any-Site Backup → SillyTavern PNG Card &amp; Nexus Memory Maker (v3.30)</h1>
-  <p>Supports merging <strong>two JSON files at once</strong> (Scenario/Lore export + Chat/First-Scene export) into a clean <strong>SillyTavern V2 PNG Character Card</strong>, a direct-import <strong>Nexus Memory (.json)</strong> (routing Wiki, Pinned Canon, Secrets, and Player State without overwriting your settings), standalone <strong>World Info (.json)</strong>, and a compact <strong>WebP Sprite/Gallery ZIP</strong>.</p>
+  <h1>Scenario Importer v2 — PNG, JSON &amp; ICA Package</h1>
+  <p>Merge Scenario Exporter JSON and optional Chat/First-Scene JSON into a SillyTavern V2 PNG card, a Nexus Memory v2 NIF JSON package, standalone World Info JSON, and a complete ICA ZIP containing the card, NIF, World Info, ICA manifest and all captured image assets.</p>
 
   <div class="box">
     <label>1. Main Scenario / Lore Backup (.json) [Required]</label>
@@ -98,7 +98,7 @@
 
     <label class="row-inline" style="margin-top:14px;">
       <input type="checkbox" id="skipCardLorebookChk" checked>
-      <span>Skip embedding Lorebook inside PNG Card (Use Nexus Memory JSON instead)</span>
+      <span>Skip embedding Lorebook inside PNG Card (Use Nexus Memory v2 JSON instead)</span>
     </label>
 
     <label class="row-inline" style="margin-top:10px;">
@@ -108,8 +108,8 @@
 
     <div class="preview" id="previewBox"></div>
     <button id="convertBtn" disabled>Build &amp; Download SillyTavern PNG Card</button>
-    <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory (.json)</button>
-    <button id="zipBtn" class="secondary" disabled>Download All NPC &amp; Lore Images (.zip, Compact WebP)</button>
+    <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory v2 JSON (NIF)</button>
+    <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: PNG + JSON + all assets)</button>
     <div class="btn-grid">
       <button id="jsonCardBtn" class="utility" disabled>Download V2 Card (.json)</button>
       <button id="lorebookBtn" class="utility" disabled>Download World Info (.json)</button>
@@ -1294,23 +1294,20 @@ function updateCombinedPreview() {
 
   populateEditorFields(nameInput.value.trim() || bestName);
 
-  const nxData = buildNexusMemoryData();
-  const nxTiers = nxData.chatMemory.tiers;
-  const totalLore = nxTiers.wiki.length + nxTiers.pinned.length + nxTiers.secrets.length;
-  const totalNexus = totalLore + nxTiers.states.length;
-
-  convertBtn.disabled = false;
-  jsonCardBtn.disabled = false;
-  nexusBtn.disabled = totalNexus === 0;
-  if (!zipRunning) zipBtn.disabled = detectedImageEntries.length === 0;
-  lorebookBtn.disabled = totalLore === 0;
-
+  const previewCard = buildStV2CardData({ includeLorebook: true });
+  const nifData = buildNexusMemoryV2Nif({ cardData: previewCard, includeSourcePayload: false });
+  const recordCount = nifData.document.records.length;
+  const recordsByType = nifData.document.records.reduce((counts, record) => { counts[record.type] = (counts[record.type] || 0) + 1; return counts; }, {});
+  const recordSummary = Object.entries(recordsByType).map(([type, count]) => `${type}: ${count}`).join(' | ') || 'No canonical records';
+  convertBtn.disabled = false; jsonCardBtn.disabled = false; nexusBtn.disabled = false;
+  if (!zipRunning) zipBtn.disabled = false;
+  lorebookBtn.disabled = Object.keys(previewCard.data.character_book?.entries || {}).length === 0;
   statusEl.style.color = '#60a5fa';
   statusEl.textContent =
     `✅ Ready to build!\n` +
     `• Scenario: "${nameInput.value}"\n` +
     `• Chat / First Scene Backup: ${chatStatus}\n` +
-    `• Nexus Memory Tiers: ${nxTiers.wiki.length} Wiki / ${nxTiers.pinned.length} Pinned / ${nxTiers.secrets.length} Secrets / ${nxTiers.states.length} State\n` +
+    `• Nexus Memory v2: ${recordCount} canonical records (${recordSummary})\n` +
     `• Detected Cover & NPC Photos: ${detectedImageEntries.length} found`;
 }
 
@@ -1359,9 +1356,7 @@ sceneSelect.addEventListener('change', () => {
 
 personaSheetInput.addEventListener('input', () => {
   if (!loadedJson) return;
-  const nxTiers = buildNexusMemoryData().chatMemory.tiers;
-  const totalNexus = nxTiers.wiki.length + nxTiers.pinned.length + nxTiers.secrets.length + nxTiers.states.length;
-  nexusBtn.disabled = totalNexus === 0;
+  nexusBtn.disabled = false;
 });
 
 coverSelect.addEventListener('change', () => {
@@ -1851,10 +1846,6 @@ function toEntriesList(src) {
   return [];
 }
 
-function nmUid(prefix, idx) {
-  return `${prefix}_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-}
-
 function normalizeContentForDedup(content) {
   // Normalize harmless whitespace differences consistently for dedup comparison
   // without altering meaningful content. Uses the complete normalized content,
@@ -1938,7 +1929,7 @@ function collectNormalizedLore() {
       secondaryKeys = toArrayOfStrings(item.secondary_keys ?? item.keysecondary);
     }
 
-    if (!content || content.length < 12) return;
+    if (!content) return;
     if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && (!category || content === baseDesc)) return;
 
     const dedupKey = entryName.toLowerCase() + '::' + normalizeContentForDedup(content);
@@ -1974,7 +1965,8 @@ function collectNormalizedLore() {
       insertionOrder,
       position: item.position === 'after_char' || item.position === 1 ? 'after_char' : 'before_char',
       caseSensitive: item.case_sensitive ?? false,
-      priority: item.priority ?? 10
+      priority: item.priority ?? 10,
+      sourceData: JSON.parse(JSON.stringify(item))
     });
   });
 
@@ -2015,7 +2007,7 @@ function collectNormalizedLore() {
   ];
   for (const se of srEntries) {
     const content = (se.content || '').trim();
-    if (!content || content.length < 12) continue;
+    if (!content) continue;
     const entryName = se.entryName;
     if (entryName.toLowerCase() === name.toLowerCase() && content.length > 200 && content === baseDesc) continue;
     const dedupKey = entryName.toLowerCase() + '::' + normalizeContentForDedup(content);
@@ -2034,7 +2026,8 @@ function collectNormalizedLore() {
       insertionOrder: 100 + normalizedEntries.length,
       position: 'before_char',
       caseSensitive: false,
-      priority: 10
+      priority: 10,
+      sourceData: { sourcePath: 'scenarioRoot', entryName, category: se.category }
     });
   }
 
@@ -2042,26 +2035,6 @@ function collectNormalizedLore() {
   return { firstMes, altGreetings, normalizedEntries };
 }
 
-function classifyNexusTier(entry) {
-  const cat = (entry.category || '').trim();
-  const title = (entry.entryName || '').trim();
-
-  if (/\b(secret|secrets|conspiracy|conspiracies|hidden|intimacy|nsfw|fetish|kink|romance\s*rule|taboo|classified|spoiler)\b/i.test(cat)) {
-    return 'secrets';
-  }
-  if ((!cat || /^(lore|rule|rules|entry|other|general)$/i.test(cat)) && /\b(secret\s*lore|secret\s*plot|conspiracy|intimacy|hidden\s*truth|classified)\b/i.test(title)) {
-    return 'secrets';
-  }
-
-  if (/\b(rule|rules|world\s*rule|magic|magic\s*system|mana|rank|ranks|ranking|power\s*system|tier|system|mechanic|mechanics|combat|law|laws|canon|guideline|guidelines)\b/i.test(cat)) {
-    return 'pinned';
-  }
-  if ((!cat || /^(lore|world|entry|other|general)$/i.test(cat)) && /\b(world\s*rules?|magic\s*system|mana\s*system|ranks?|ranking\s*system|power\s*system|combat\s*rules?|academy\s*rules?|grading\s*system|system\s*rules?)\b/i.test(title)) {
-    return 'pinned';
-  }
-
-  return 'wiki';
-}
 
 function parsePlayerSheetToState(sheetText) {
   const raw = (sheetText || '').trim();
@@ -2120,122 +2093,170 @@ function parsePlayerSheetToState(sheetText) {
   };
 }
 
-function buildNexusMemoryData() {
-  const { normalizedEntries } = collectNormalizedLore();
-  const now = Date.now();
-  const wiki = [];
-  const pinned = [];
-  const secrets = [];
-  const states = [];
 
-  normalizedEntries.forEach((e, idx) => {
-    const tier = classifyNexusTier(e);
-    if (tier === 'secrets') {
-      secrets.push({
-        id: nmUid('sec', idx),
-        title: e.entryName,
-        secret: e.content,
-        knownBy: [],
-        unknownTo: [],
-        severity: 'medium',
-        keywords: e.keys,
-        msgIndex: 0,
-        timestamp: now,
-        pinned: false,
-        manualEdited: true
-      });
-    } else if (tier === 'pinned') {
-      pinned.push({
-        id: nmUid('pin', idx),
-        title: e.entryName,
-        content: normalizeUserMacro(e.content),
-        category: 'Canon',
-        msgIndex: 0,
-        timestamp: now,
-        pinned: true,
-        manualEdited: true
-      });
-    } else {
-      wiki.push({
-        id: nmUid('wik', idx),
-        name: e.entryName,
-        category: e.category || 'Lore',
-        aliases: [],
-        keywords: e.keys,
-        content: e.content,
-        knownBy: [],
-        msgIndex: 0,
-        timestamp: now,
-        pinned: false,
-        manualEdited: true
-      });
-    }
-  });
-
-  const parsedPlayer = parsePlayerSheetToState(personaSheetInput.value);
-  if (parsedPlayer) {
-    states.push({
-      id: nmUid('sta', 0),
-      character: parsedPlayer.character,
-      location: parsedPlayer.location,
-      mood: parsedPlayer.mood,
-      status: parsedPlayer.status,
-      inventory: parsedPlayer.inventory,
-      relationships: parsedPlayer.relationships,
-      goals: parsedPlayer.goals,
-      content: parsedPlayer.content,
-      msgIndex: 0,
-      timestamp: now,
-      pinned: false,
-      manualEdited: true
-    });
-  }
-
-  const playerCanon = personaSheetInput.value.trim();
-  if (playerCanon) {
-    pinned.push({
-      id: nmUid('pin', 'player-canon'),
-      title: `${parsedPlayer?.character || 'Player'} — Player Canon`,
-      content: playerCanon,
-      category: 'Player Canon',
-      msgIndex: 0,
-      timestamp: now,
-      pinned: true,
-      manualEdited: true
-    });
-  }
-
-  // FIX: Omit "settings" key entirely so importing never touches user settings
+function stableImportHash(input) {
+  let hash = 0x811c9dc5;
+  const value = String(input);
+  for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
+  return (hash >>> 0).toString(36);
+}
+function stableImportId(type, key) {
+  const prefixes = { entity: 'ent', fact: 'fact', event: 'evt', rule: 'rule', state: 'st' };
+  return `${prefixes[type] || 'rec'}_${stableImportHash(`${type}:${key}`)}`;
+}
+function nifStableStringify(value) {
+  if (value === undefined || value === null) return 'null';
+  if (typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(nifStableStringify).join(',')}]`;
+  const keys = Object.keys(value).filter(key => value[key] !== undefined).sort();
+  return `{${keys.map(key => `${JSON.stringify(key)}:${nifStableStringify(value[key])}`).join(',')}}`;
+}
+function nifHashString(input) {
+  let hash = 0x811c9dc5;
+  const value = String(input);
+  for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193); }
+  return (hash >>> 0).toString(36);
+}
+function computeScenarioNifChecksum(nif) {
+  const payload = {
+    formatVersion: 1, schemaVersion: nif?.schemaVersion ?? nif?.document?.schemaVersion ?? 1,
+    document: nif?.document || null, checkpoints: Array.isArray(nif?.checkpoints) ? nif.checkpoints : [],
+    settings: nif?.settings && typeof nif.settings === 'object' && !Array.isArray(nif.settings) ? nif.settings : {},
+    lorebook: nif?.lorebook && typeof nif.lorebook === 'object' && !Array.isArray(nif.lorebook) ? nif.lorebook : {}, v1: {}
+  };
+  return nifHashString(nifStableStringify(payload));
+}
+function computeScenarioNifSectionChecksums(nif) {
   return {
-    exportedAt: new Date().toISOString(),
-    version: 1,
-    chatMemory: {
-      version: 1,
-      lastProcessedMsgIdx: -1,
-      lastProcessedMsgHash: 'empty',
-      tiers: {
-        recaps: [],
-        chapters: [],
-        wiki,
-        states,
-        secrets,
-        pinned
+    document: nifHashString(nifStableStringify(nif.document || null)),
+    checkpoints: nifHashString(nifStableStringify(Array.isArray(nif.checkpoints) ? nif.checkpoints : [])),
+    settings: nifHashString(nifStableStringify(nif.settings || {})),
+    lorebook: nifHashString(nifStableStringify(nif.lorebook || {})),
+    v1: nifHashString(nifStableStringify({}))
+  };
+}
+function buildNexusMemoryV2Nif({ cardData = null, includeSourcePayload = true } = {}) {
+  const { normalizedEntries } = collectNormalizedLore();
+  const now = new Date().toISOString();
+  const scenarioName = nameInput.value.trim() || 'Imported Scenario';
+  const safeSource = loadedJson?.exportMeta && typeof loadedJson.exportMeta === 'object' ? loadedJson.exportMeta : {};
+  const sourceSite = String(safeSource.site || 'unknown');
+  const scope = { kind: 'scenario', id: `scenario_${stableImportHash(scenarioName.toLowerCase())}`, label: scenarioName, metadata: { sourceSite } };
+  const records = [], recordsById = new Map();
+  const makeBaseRecord = (type, entryName, content, sourceCategory, sourceData, protectionLevel = 'none', keyOverride = '') => {
+    const source = sourceData && typeof sourceData === 'object' ? JSON.parse(JSON.stringify(sourceData)) : {};
+    const sourceId = source.id ?? source.uid ?? source.entry_id ?? null;
+    const idKey = keyOverride || `${sourceCategory.toLowerCase()}:${entryName.toLowerCase()}:${normalizeContentForDedup(content)}`;
+    return {
+      id: stableImportId(type, idKey), type, scope: JSON.parse(JSON.stringify(scope)),
+      sourceEvidence: [{ kind: 'scenario_export', excerpt: content, metadata: {
+        sourceEntryId: sourceId, sourceCategory,
+        sourceKeys: Array.isArray(source.keys) ? source.keys : (Array.isArray(source.triggers) ? source.triggers : [])
+      }}],
+      confidence: 1, temporalValidity: {}, lifecycle: { status: 'active', metadata: {} },
+      protection: { level: protectionLevel, locked: false, metadata: {} },
+      revision: { number: 1, createdAt: now, updatedAt: now, metadata: {} },
+      metadata: {
+        sourceEntryId: sourceId, sourceEntryName: entryName, sourceCategory,
+        sourceKeys: Array.isArray(source.keys) ? source.keys : (Array.isArray(source.triggers) ? source.triggers : []),
+        sourceSecondaryKeys: Array.isArray(source.secondary_keys) ? source.secondary_keys : (Array.isArray(source.keysecondary) ? source.keysecondary : []),
+        sourceConstant: source.constant === true,
+        sourceEnabled: source.enabled !== undefined ? Boolean(source.enabled) : (source.disable !== undefined ? !source.disable : true),
+        sourceInsertionOrder: source.insertion_order ?? source.order ?? null,
+        sourcePosition: source.position ?? null, sourceCaseSensitive: source.case_sensitive ?? null, sourcePriority: source.priority ?? null
       },
-      cacheLock: {
-        snapshotText: '',
-        snapshotHash: '',
-        settingsSig: '',
-        turnsRemaining: 0,
-        hits: 0,
-        lockedAtMsgIdx: -1
-      },
-      checkpoints: [],
-      stats: {
-        done: wiki.length + pinned.length + secrets.length + states.length,
-        skip: 0,
-        dedup: 0
-      }
+      extensions: { scenarioImporter: { sourceEntry: source } }, commitments: []
+    };
+  };
+  const addRecord = record => {
+    const existing = recordsById.get(record.id);
+    if (!existing) { recordsById.set(record.id, record); records.push(record); return record; }
+    if (record.type === 'entity') {
+      const oldText = String(existing.description || '').trim(), newText = String(record.description || '').trim();
+      if (newText && !oldText.includes(newText)) existing.description = oldText ? `${oldText}\n\n${newText}` : newText;
+      const evidence = new Set((existing.sourceEvidence || []).map(item => item.excerpt));
+      for (const item of record.sourceEvidence || []) if (!evidence.has(item.excerpt)) existing.sourceEvidence.push(item);
     }
+    return existing;
+  };
+  normalizedEntries.forEach(entry => {
+    const category = String(entry.category || '').trim(), categoryKey = category.toLowerCase();
+    const content = String(entry.content || '').trim(), entryName = String(entry.entryName || 'Imported Entry').trim();
+    if (!content) return;
+    let type = 'fact';
+    if (/^(character|characters|npc|npcs|person|people|creature|creatures)$/.test(categoryKey)) type = 'entity';
+    else if (/^(location|locations|place|places|faction|factions|organization|organizations|organisation|organisations)$/.test(categoryKey)) type = 'entity';
+    else if (/^(rule|rules|world rule|world rules|magic system|magic|system|mechanic|mechanics|guideline|guidelines|law|laws)$/.test(categoryKey)) type = 'rule';
+    else if (/^(event|events)$/.test(categoryKey)) type = 'event';
+    const explicitSecret = /^(secret|secrets|classified|spoiler)$/.test(categoryKey);
+    const key = type === 'entity' ? `${categoryKey}:${entryName.toLowerCase()}` : `${categoryKey}:${entryName.toLowerCase()}:${normalizeContentForDedup(content)}`;
+    const record = makeBaseRecord(type, entryName, content, category, entry.sourceData, explicitSecret ? 'secret' : 'none', key);
+    if (type === 'entity') Object.assign(record, {
+      name: entryName, entityType: categoryKey || 'entity', aliases: [], titles: [], pronouns: [], references: [],
+      classification: { source: 'explicit', confidence: 1, label: category, metadata: {} },
+      description: content, attributes: { sourceCategory: category, sourceKeys: [...(entry.keys || [])] }
+    });
+    else if (type === 'rule') Object.assign(record, {
+      name: entryName, description: content, ruleType: category || 'scenario_rule', conditions: [], effects: [], appliesToIds: [], exceptions: []
+    });
+    else if (type === 'event') Object.assign(record, { title: entryName, description: content, participants: [], causes: [], effects: [] });
+    else { record.statement = content; record.qualifiers = { entryName, sourceCategory: category }; }
+    addRecord(record);
+  });
+  const personaSheet = personaSheetInput.value.trim(), player = parsePlayerSheetToState(personaSheet);
+  if (player) {
+    const playerId = stableImportId('entity', `player:${player.character.toLowerCase()}`);
+    const entity = makeBaseRecord('entity', player.character, player.content || personaSheet, 'Player Character', { sourcePath: 'personaSheet' }, 'none', `player:${player.character.toLowerCase()}`);
+    Object.assign(entity, {
+      id: playerId, name: player.character, entityType: 'character', aliases: [], titles: [], pronouns: [], references: [],
+      classification: { source: 'explicit', confidence: 1, label: 'Player Character', metadata: {} },
+      description: player.content || personaSheet, attributes: { role: 'player' }
+    });
+    addRecord(entity);
+    for (const [stateType, value] of Object.entries({
+      location: player.location, mood: player.mood, status: player.status, inventory: player.inventory,
+      relationships: player.relationships, goals: player.goals
+    })) {
+      if (!value) continue;
+      const state = makeBaseRecord('state', `${player.character} — ${stateType}`, String(value), 'Player State',
+        { sourcePath: 'personaSheet', stateType }, 'none', `player:${playerId}:${stateType}:${String(value).toLowerCase()}`);
+      state.subjectId = playerId; state.stateType = stateType; state.value = String(value); state.description = String(value);
+      addRecord(state);
+    }
+  }
+  const card = cardData || buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+  const lorebook = toStandaloneWorldInfo(card?.data?.character_book);
+  const document = {
+    schemaVersion: 1, records,
+    metadata: { scenarioName, importedAt: now, sourceSite, sourceUrl: String(safeSource.url || ''), sourceExportedAt: String(safeSource.exportedAt || '') },
+    extensions: { scenarioImporter: {
+      packageVersion: 2, sourceExportMeta: JSON.parse(JSON.stringify(safeSource)),
+      sourcePayload: includeSourcePayload && loadedJson ? JSON.parse(JSON.stringify(loadedJson)) : null,
+      chatPayload: includeSourcePayload && loadedChatJson ? JSON.parse(JSON.stringify(loadedChatJson)) : null,
+      personaSheet, characterCard: JSON.parse(JSON.stringify(card)), sourceEntryCount: normalizedEntries.length
+    }}
+  };
+  const nif = {
+    format: 'nexus-interchange', formatVersion: 1, schemaVersion: 1, exportedAt: now,
+    generator: { name: 'Scenario Importer', version: '2.0.0' }, kind: 'scenario-import',
+    source: { platform: sourceSite, url: String(safeSource.url || ''), exportedAt: String(safeSource.exportedAt || ''), exporterVersion: String(safeSource.version || ''), scenarioName },
+    document, records: JSON.parse(JSON.stringify(records)), metadata: JSON.parse(JSON.stringify(document.metadata)),
+    extensions: JSON.parse(JSON.stringify(document.extensions)), checkpoints: [], settings: {}, lorebook
+  };
+  const checksum = computeScenarioNifChecksum(nif);
+  nif.integrity = {
+    algorithm: 'fnv1a', checksum, recordCount: records.length, schemaVersion: document.schemaVersion,
+    sectionChecksums: computeScenarioNifSectionChecksums(nif)
+  };
+  nif.checksum = checksum;
+  return nif;
+}
+function buildIcaPackageManifest({ scenarioName, assets = [], files = {}, sourceMeta = {} } = {}) {
+  return {
+    format: 'nexus-memory-ica-package', formatVersion: 2, kind: 'inline-character-assets',
+    generatedAt: new Date().toISOString(), generator: { name: 'Scenario Importer', version: '2.0.0' },
+    scenario: { name: scenarioName || 'Imported Scenario', sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+    files: JSON.parse(JSON.stringify(files)), assets: assets.map(asset => JSON.parse(JSON.stringify(asset)))
   };
 }
 
@@ -2450,23 +2471,22 @@ convertBtn.addEventListener('click', async () => {
 
 nexusBtn.addEventListener('click', () => {
   if (!loadedJson) return;
-  const nxData = buildNexusMemoryData();
-  const t = nxData.chatMemory.tiers;
-  const total = t.wiki.length + t.pinned.length + t.secrets.length + t.states.length;
-  if (total === 0) return;
-
-  const name = nameInput.value.trim() || 'Imported_Scenario';
-  const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
-  triggerDownload(
-    new Blob([JSON.stringify(nxData, null, 2)], { type: 'application/json;charset=utf-8' }),
-    `${safeName}_NexusMemory.json`
-  );
-
-  statusEl.style.color = '#38bdf8';
-  statusEl.textContent =
-    `✅ Downloaded Nexus Memory JSON: "${safeName}_NexusMemory.json"!\n` +
-    `• Dynamic Wiki: ${t.wiki.length} | Pinned Canon: ${t.pinned.length} | Secrets: ${t.secrets.length} | Player State: ${t.states.length}\n` +
-    `• Settings omitted (your saved Nexus Memory extension settings will stay untouched on import).`;
+  try {
+    const cardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const nifData = buildNexusMemoryV2Nif({ cardData });
+    const safeName = (nameInput.value.trim() || 'Imported_Scenario').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    const filename = `${safeName}_NexusMemory_v2.nif.json`;
+    triggerDownload(new Blob([JSON.stringify(nifData, null, 2)], { type: 'application/json;charset=utf-8' }), filename);
+    statusEl.style.color = '#38bdf8';
+    statusEl.textContent =
+      `✅ Downloaded Nexus Memory v2 NIF: "${filename}"!\n` +
+      `• Canonical records: ${nifData.document.records.length}\n` +
+      `• World Info entries preserved: ${Object.keys(nifData.lorebook.entries || {}).length}\n` +
+      `• Settings are intentionally empty; importing this package will not replace your saved extension settings.`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Nexus Memory v2 NIF: ' + err.message;
+  }
 });
 
 jsonCardBtn.addEventListener('click', () => {
@@ -2497,112 +2517,109 @@ lorebookBtn.addEventListener('click', () => {
 });
 
 zipBtn.addEventListener('click', async () => {
-  if (zipRunning) {
-    zipStopRequested = true;
-    zipBtn.disabled = true;
-    zipBtn.textContent = '⏳ Stopping & Saving ZIP...';
-    return;
-  }
-  if (!detectedImageEntries.length) return;
-
-  corsFailCount.clear();
-  zipRunning = true;
-  zipStopRequested = false;
-  convertBtn.disabled = true;
-  zipBtn.textContent = '⏹ Stop & Save Images Downloaded So Far';
-
+  if (zipRunning) { zipStopRequested = true; zipBtn.disabled = true; zipBtn.textContent = '⏳ Stopping & Saving ICA Package...'; return; }
+  if (!loadedJson) return;
+  corsFailCount.clear(); zipRunning = true; zipStopRequested = false;
+  convertBtn.disabled = true; nexusBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
   const entriesSnapshot = [...detectedImageEntries];
-
   try {
     const results = new Array(entriesSnapshot.length);
-    let nextIdx = 0;
-    let processedCount = 0;
-    let okCount = 0;
-    let totalBytes = 0;
-
+    let nextIdx = 0, processedCount = 0, okCount = 0, totalBytes = 0;
     const worker = async () => {
       while (!zipStopRequested) {
-        const i = nextIdx++;
-        if (i >= entriesSnapshot.length) break;
-        const entry = entriesSnapshot[i];
-        const res = await fetchImageAsCompactWebpBytes(entry.url);
+        const i = nextIdx++; if (i >= entriesSnapshot.length) break;
+        const entry = entriesSnapshot[i], res = await fetchImageAsCompactWebpBytes(entry.url);
         processedCount++;
-        if (res) {
-          okCount++;
-          totalBytes += res.data.length;
-          results[i] = { entry, res };
-        }
+        if (res) { okCount++; totalBytes += res.data.length; results[i] = { entry, res }; }
         statusEl.style.color = '#a5b4fc';
-        statusEl.textContent =
-          `⏳ Downloading WebP Images (${processedCount}/${entriesSnapshot.length} checked, ${okCount} saved) • ${(totalBytes / 1048576).toFixed(1)} MB...\n` +
-          `• Latest: ${entry.label || entry.url}`;
+        statusEl.textContent = `⏳ Building ICA asset package (${processedCount}/${entriesSnapshot.length} images checked, ${okCount} captured) • ${(totalBytes / 1048576).toFixed(1)} MB...\n• Latest: ${entry.label || entry.url}`;
       }
     };
-
-    const concurrency = Math.min(3, entriesSnapshot.length);
-    await Promise.all(Array.from({ length: concurrency }, worker));
-
-    const zipFiles = [];
-    const usedNames = new Set();
-    let savedCount = 0;
-
+    if (entriesSnapshot.length) await Promise.all(Array.from({ length: Math.min(3, entriesSnapshot.length) }, worker));
+    const name = nameInput.value.trim() || 'Imported Scenario';
+    const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    const cardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const nifData = buildNexusMemoryV2Nif({ cardData });
+    const worldInfo = toStandaloneWorldInfo(cardData.data.character_book);
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrlInput.value.trim(), name);
+    const cardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(cardData)));
+    const nifPath = `scenario/${safeName}_NexusMemory_v2.nif.json`;
+    const cardJsonPath = `scenario/${safeName}_SillyTavern_Card_v2.json`;
+    const cardPngPath = `scenario/${safeName}_SillyTavern_Card.png`;
+    const worldInfoPath = `scenario/${safeName}_WorldInfo.json`;
+    const icaManifestPath = 'ica/manifest.json';
+    const zipFiles = [
+      { name: cardPngPath, data: cardPng },
+      { name: cardJsonPath, data: new TextEncoder().encode(JSON.stringify(cardData, null, 2)) },
+      { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nifData, null, 2)) },
+      { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) }
+    ];
+    const icaAssets = [], usedNames = new Set();
     for (let i = 0; i < results.length; i++) {
-      const item = results[i];
-      if (!item) continue;
-      const { entry, res } = item;
-
-      const rawLabel = (entry.label || '').trim();
-      const labelCategory = (rawLabel.match(/^\s*\[([^\]]+)\]\s*/)?.[1] || '').trim();
-      const category = (labelCategory || String(entry.category || '')).replace(/^\[|\]$/g, '').trim().toLowerCase();
-      const isCover = /^Cover:\s*/i.test(rawLabel);
-      const isIntimacy = /^(intimacy|intimate)$/i.test(category);
-      const isCharacterCategory = /^(character|characters|npc|npcs|person|people|hero|heroine|villain|protagonist|antagonist|companion|party|cast|member|members|ally|allies)$/i.test(category);
-      const isLoreArt = isCover || (!isIntimacy && !!category && !isCharacterCategory) || /^(lore image|scenario cover|page image)$/i.test(rawLabel);
-
-      let baseName = rawLabel
-        .replace(/^Cover:\s*/i, '')
-        .replace(/^\s*\[[^\]]+\]\s*/, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_|_$/g, '') || `image_${i + 1}`;
-
-      const stem = isIntimacy ? `intimacy_${baseName}` : (isLoreArt ? `lore_${baseName}` : baseName);
-      const folder = isLoreArt ? 'lore/' : '';
-      let fileName = `${folder}${stem}.${res.ext}`;
-      let suffix = 2;
-      while (usedNames.has(fileName)) {
-        fileName = `${folder}${stem}_${suffix++}.${res.ext}`;
-      }
-      usedNames.add(fileName);
-
-      zipFiles.push({ name: fileName, data: res.data });
-      savedCount++;
+      const item = results[i]; if (!item) continue;
+      const { entry, res } = item, rawLabel = (entry.label || '').trim();
+      const labelCategory = (rawLabel.match(/^\s*\[([^\]]+)\]\s*/) || [])[1] || '';
+      const category = (labelCategory || String(entry.category || '')).replace(/^\[|\]$/g, '').trim();
+      const categoryKey = category.toLowerCase();
+      const isCover = /^cover\s*:/i.test(rawLabel);
+      const isIntimacy = /^(intimacy|intimate)$/i.test(categoryKey);
+      const isCharacter = /^(character|characters|npc|npcs|person|people|hero|heroine|villain|protagonist|antagonist|companion|party|cast|member|members|ally|allies)$/i.test(categoryKey);
+      const assetType = isCover ? 'scenario_cover' : (isIntimacy ? 'intimacy_portrait' : (isCharacter ? 'character_avatar' : 'lore_image'));
+      const folder = isCharacter || isIntimacy ? 'characters' : 'lore';
+      const baseName = rawLabel.replace(/^cover\s*:\s*/i, '').replace(/^\s*\[[^\]]+\]\s*/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `image_${i + 1}`;
+      let fileName = `ica/assets/${folder}/${baseName}.${res.ext}`, suffix = 2;
+      while (usedNames.has(fileName)) fileName = `ica/assets/${folder}/${baseName}_${suffix++}.${res.ext}`;
+      usedNames.add(fileName); zipFiles.push({ name: fileName, data: res.data });
+      icaAssets.push({
+        id: `asset_${stableImportHash(entry.url)}`, path: fileName, label: rawLabel || baseName,
+        category: category || (isCover ? 'Cover' : 'Lore'), assetType,
+        characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
+        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url
+      });
     }
-
-    if (zipFiles.length === 0) {
-      throw new Error('Could not fetch any external images (CDN blocked or offline).');
-    }
-
-    const zipBlob = buildStoredZip(zipFiles);
-    const totalMb = (zipBlob.size / 1048576).toFixed(2);
-    const safeName = (nameInput.value.trim() || 'Scenario').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
-    triggerDownload(zipBlob, `${safeName}_SillyTavern_Sprites_WebP_${savedCount}imgs.zip`);
-
+    const sourceMeta = loadedJson?.exportMeta || {};
+    const icaManifest = buildIcaPackageManifest({
+      scenarioName: name, assets: icaAssets, sourceMeta,
+      files: { characterCardPng: cardPngPath, characterCardJson: cardJsonPath, nexusMemoryNif: nifPath, worldInfoJson: worldInfoPath }
+    });
+    const packageManifest = {
+      format: 'scenario-importer-package', formatVersion: 2, generatedAt: new Date().toISOString(),
+      generator: { name: 'Scenario Importer', version: '2.0.0' },
+      scenario: { name, sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+      files: [
+        { path: cardPngPath, kind: 'sillytavern-v2-character-card-png' },
+        { path: cardJsonPath, kind: 'sillytavern-v2-character-card-json' },
+        { path: nifPath, kind: 'nexus-memory-v2-nif' },
+        { path: worldInfoPath, kind: 'sillytavern-world-info' },
+        { path: icaManifestPath, kind: 'nexus-memory-ica-manifest' },
+        ...icaAssets.map(asset => ({ path: asset.path, kind: asset.assetType, assetId: asset.id }))
+      ],
+      icaManifest: icaManifestPath, imageCount: icaAssets.length, captureStoppedEarly: zipStopRequested
+    };
+    zipFiles.push({ name: icaManifestPath, data: new TextEncoder().encode(JSON.stringify(icaManifest, null, 2)) });
+    zipFiles.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(packageManifest, null, 2)) });
+    zipFiles.push({ name: 'README.txt', data: new TextEncoder().encode(
+      'Scenario Importer v2 package\n\nContains a SillyTavern V2 PNG card, V2 card JSON, Nexus Memory v2 NIF JSON, standalone World Info JSON, and the ICA image asset manifest/assets.\n' +
+      'The NIF is the canonical memory interchange payload. The ICA manifest maps captured character and lore images to package paths.\n' +
+      'No extension settings are included for automatic replacement.\n'
+    )});
+    const zipBlob = buildStoredZip(zipFiles), totalMb = (zipBlob.size / 1048576).toFixed(2);
+    const filename = `${safeName}_ICA_Scenario_Package_v2.zip`;
+    triggerDownload(zipBlob, filename);
     statusEl.style.color = '#34d399';
     statusEl.textContent =
-      `✅ Downloaded Compact WebP ZIP: "${safeName}_SillyTavern_Sprites_WebP_${savedCount}imgs.zip" (${totalMb} MB)!\n` +
-      `• Saved ${savedCount} unique images (character avatars at root, lore art in lore/, intimacy portraits prefixed intimacy_)${zipStopRequested ? ' [stopped early]' : ''}.\n` +
-      `• Load into Extensions → Character Expressions (ZIP) or extract your favorites into Character Gallery!`;
+      `✅ Downloaded complete ICA scenario package: "${filename}" (${totalMb} MB)!\n` +
+      `• PNG card: included (${coverSource})\n` +
+      `• JSON: SillyTavern V2 card + Nexus Memory v2 NIF + standalone World Info\n` +
+      `• ICA assets: ${icaAssets.length} captured image(s); ${zipStopRequested ? 'image capture stopped early' : 'image capture completed'}\n` +
+      `• NIF records: ${nifData.document.records.length}; extension settings remain untouched.`;
   } catch (err) {
-    console.error(err);
-    statusEl.style.color = '#f87171';
-    statusEl.textContent = '❌ Error building Image ZIP: ' + err.message;
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building ICA scenario package: ' + err.message;
   } finally {
-    zipRunning = false;
-    zipStopRequested = false;
-    zipBtn.textContent = 'Download All NPC & Lore Images (.zip, Compact WebP)';
-    zipBtn.disabled = detectedImageEntries.length === 0;
-    convertBtn.disabled = false;
+    zipRunning = false; zipStopRequested = false;
+    zipBtn.textContent = 'Download Complete ICA Package (.zip: PNG + JSON + all assets)';
+    zipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson;
   }
 });
 </script>

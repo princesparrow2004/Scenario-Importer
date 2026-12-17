@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Script, runInNewContext } from 'node:vm';
+
+const html = readFileSync(new URL('../ST_Card_Nexus_Builder_v3.30.html', import.meta.url), 'utf8');
+const script = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+assert.ok(script, 'inline application script exists');
+
+function element() {
+  return {
+    value: '', checked: false, disabled: false, files: [], style: {}, dataset: {}, classList: { add() {}, remove() {}, contains() { return false; } },
+    addEventListener() {}, appendChild() {}, removeChild() {}, setAttribute() {}, getAttribute() { return null; },
+    closest() { return null; }, focus() {}, click() {}, remove() {}, innerHTML: '', textContent: ''
+  };
+}
+function createHarness() {
+  const elements = new Map();
+  const document = {
+    getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
+    createElement() { return element(); },
+    querySelectorAll() { return []; },
+    body: element()
+  };
+  const context = {
+    document, console, URL, Blob, TextEncoder, Uint8Array, DataView, ArrayBuffer,
+    AbortController, setTimeout, clearTimeout, fetch: async () => ({ ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => new ArrayBuffer(0) }),
+    Date, Math, JSON, Map, Set, WeakSet, Array, Object, String, Number, RegExp, Promise, Error,
+    encodeURIComponent, decodeURIComponent, parseInt, Image: function Image() {}, MutationObserver: class { observe() {} disconnect() {} }
+  };
+  context.window = context;
+  const exposed = `
+    globalThis.__api = {
+      setup(scenario, chat, persona) {
+        loadedJson = scenario; loadedChatJson = chat || null; detectedApiMain = {};
+        nameInput.value = scenario.exportMeta?.title || 'Test Scenario';
+        firstMesInput.value = ''; descInput.value = ''; personalityInput.value = ''; scenarioInput.value = '';
+        mesExampleInput.value = ''; systemPromptInput.value = ''; postHistoryInput.value = '';
+        personaSheetInput.value = persona || ''; creatorNotesInput.value = ''; embedAutoAvatarRegexChk.checked = false;
+      },
+      buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
+      buildCard() { return buildStV2CardData({ includeLorebook: true }); },
+      checksum: computeScenarioNifChecksum,
+      buildZip: buildStoredZip,
+      buildIcaManifest: buildIcaPackageManifest
+    };
+  `;
+  new Script(script + exposed).runInNewContext(context);
+  return context.__api;
+}
+
+test('application script parses and legacy memory output is absent', () => {
+  assert.doesNotThrow(() => new Script(script));
+  assert.doesNotMatch(script, /buildNexusMemoryData|classifyNexusTier|chatMemory\\.tiers|_NexusMemory\\.json/);
+  assert.match(script, /format:\\s*'nexus-interchange'/);
+  assert.match(script, /ica\\/manifest\\.json/);
+  assert.match(script, /Download Complete ICA Package/);
+});
+
+test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy payload', () => {
+  const api = createHarness();
+  const scenario = {
+    exportMeta: { site: 'FixtureSite', url: 'https://fixture.invalid/scenario/1', version: '6.1', exportedAt: '2026-12-17T00:00:00.000Z' },
+    fullLoreAndCharacters: [
+      { id: 'char-1', name: 'Mira', category: 'character', content: 'Mira is the keeper of the northern archive.', keys: ['Mira'], enabled: true },
+      { id: 'loc-1', name: 'North Gate', category: 'location', content: 'The North Gate connects the old city to the river road.' },
+      { id: 'rule-1', name: 'Oath Law', category: 'rule', content: 'Every sworn oath is binding under the city charter.' },
+      { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'The archivist is secretly the lost heir.' },
+      { id: 'event-1', name: 'Founding', category: 'event', content: 'The city was founded after the river treaty.' },
+      { id: 'short-1', name: 'Motto', category: 'lore', content: 'Keep faith.' }
+    ],
+    scenarioRoot: { tagline: 'A compact test scenario.' }
+  };
+  api.setup(scenario, null, 'Name: Rowan\\nLocation: North Gate\\nMood: Calm');
+  const nif = api.buildNif();
+  const records = nif.document.records;
+  const types = records.map(record => record.type);
+  assert.equal(nif.format, 'nexus-interchange');
+  assert.equal(nif.formatVersion, 1);
+  assert.equal(nif.generator.version, '2.0.0');
+  assert.equal(Object.hasOwn(nif, 'v1'), false);
+  assert.equal(Object.hasOwn(nif, 'chatMemory'), false);
+  assert.ok(types.includes('entity'));
+  assert.ok(types.includes('rule'));
+  assert.ok(types.includes('event'));
+  assert.ok(types.includes('fact'));
+  assert.ok(types.includes('state'));
+  assert.ok(records.some(record => record.statement === 'Keep faith.'), 'short source content is retained');
+  const secret = records.find(record => record.metadata.sourceEntryId === 'secret-1');
+  assert.equal(secret.protection.level, 'secret');
+  assert.equal(secret.truthStatus, undefined, 'secrecy does not invent epistemic certainty');
+  assert.ok(records.filter(record => record.type === 'rule').every(record => record.protection.level !== 'canon'), 'rules are not automatically pinned');
+  const player = records.find(record => record.type === 'entity' && record.attributes?.role === 'player');
+  assert.ok(player);
+  assert.ok(records.filter(record => record.type === 'state').every(record => record.subjectId === player.id));
+  assert.equal(nif.document.extensions.scenarioImporter.sourcePayload.exportMeta.site, 'FixtureSite');
+  assert.equal(nif.lorebook.entries && typeof nif.lorebook.entries, 'object');
+  assert.equal(nif.checksum, api.checksum(nif), 'NIF checksum matches Nexus Memory v2 algorithm');
+  const second = api.buildNif();
+  assert.deepEqual(records.map(record => record.id), second.document.records.map(record => record.id), 'record IDs are deterministic across repeated exports');
+});
+
+test('ICA package manifest and ZIP preserve package files and image assets', async () => {
+  const api = createHarness();
+  const manifest = api.buildIcaManifest({
+    scenarioName: 'Test Scenario',
+    sourceMeta: { site: 'FixtureSite', url: 'https://fixture.invalid/scenario/1' },
+    files: { characterCardPng: 'scenario/card.png', nexusMemoryNif: 'scenario/memory.nif.json' },
+    assets: [{ id: 'asset-a', path: 'ica/assets/characters/mira.webp', assetType: 'character_avatar', mimeType: 'image/webp' }]
+  });
+  assert.equal(manifest.format, 'nexus-memory-ica-package');
+  assert.equal(manifest.formatVersion, 2);
+  assert.equal(manifest.assets[0].path, 'ica/assets/characters/mira.webp');
+  const blob = api.buildZip([
+    { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest)) },
+    { name: 'ica/assets/characters/mira.webp', data: new Uint8Array([1, 2, 3, 4]) }
+  ]);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x04034b50);
+  const eocd = bytes.length - 22;
+  assert.equal(view.getUint32(eocd, true), 0x06054b50);
+  assert.equal(view.getUint16(eocd + 10, true), 2, 'ZIP contains both manifest and asset');
+});
