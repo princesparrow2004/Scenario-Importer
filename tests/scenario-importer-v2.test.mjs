@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Script, runInNewContext } from 'node:vm';
+import { Script } from 'node:vm';
 
 const html = readFileSync(new URL('../ST_Card_Nexus_Builder_v3.30.html', import.meta.url), 'utf8');
-const script = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+const scriptStart = html.indexOf('<script>');
+const scriptEnd = html.lastIndexOf('</script>');
+const script = scriptStart >= 0 && scriptEnd > scriptStart ? html.slice(scriptStart + 8, scriptEnd) : '';
 assert.ok(script, 'inline application script exists');
 
 function element() {
   return {
-    value: '', checked: false, disabled: false, files: [], style: {}, dataset: {}, classList: { add() {}, remove() {}, contains() { return false; } },
+    value: '', checked: false, disabled: false, files: [], style: {}, dataset: {},
+    classList: { add() {}, remove() {}, contains() { return false; } },
     addEventListener() {}, appendChild() {}, removeChild() {}, setAttribute() {}, getAttribute() { return null; },
     closest() { return null; }, focus() {}, click() {}, remove() {}, innerHTML: '', textContent: ''
   };
@@ -24,9 +27,11 @@ function createHarness() {
   };
   const context = {
     document, console, URL, Blob, TextEncoder, Uint8Array, DataView, ArrayBuffer,
-    AbortController, setTimeout, clearTimeout, fetch: async () => ({ ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => new ArrayBuffer(0) }),
+    AbortController, setTimeout, clearTimeout,
+    fetch: async () => ({ ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => new ArrayBuffer(0) }),
     Date, Math, JSON, Map, Set, WeakSet, Array, Object, String, Number, RegExp, Promise, Error,
-    encodeURIComponent, decodeURIComponent, parseInt, Image: function Image() {}, MutationObserver: class { observe() {} disconnect() {} }
+    encodeURIComponent, decodeURIComponent, parseInt, Image: function Image() {},
+    MutationObserver: class { observe() {} disconnect() {} }
   };
   context.window = context;
   const exposed = `
@@ -39,7 +44,6 @@ function createHarness() {
         personaSheetInput.value = persona || ''; creatorNotesInput.value = ''; embedAutoAvatarRegexChk.checked = false;
       },
       buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
-      buildCard() { return buildStV2CardData({ includeLorebook: true }); },
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest
@@ -51,10 +55,12 @@ function createHarness() {
 
 test('application script parses and legacy memory output is absent', () => {
   assert.doesNotThrow(() => new Script(script));
-  assert.doesNotMatch(script, /buildNexusMemoryData|classifyNexusTier|chatMemory\\.tiers|_NexusMemory\\.json/);
-  assert.match(script, /format:\\s*'nexus-interchange'/);
-  assert.match(script, /ica\\/manifest\\.json/);
-  assert.match(script, /Download Complete ICA Package/);
+  for (const legacyToken of ['buildNexusMemoryData', 'classifyNexusTier', 'chatMemory.tiers', '_NexusMemory.json']) {
+    assert.equal(script.includes(legacyToken), false, `legacy token removed: ${legacyToken}`);
+  }
+  assert.ok(script.includes("format: 'nexus-interchange'"));
+  assert.ok(script.includes('ica/manifest.json'));
+  assert.ok(script.includes('Download Complete ICA Package'));
 });
 
 test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy payload', () => {
@@ -71,7 +77,7 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     ],
     scenarioRoot: { tagline: 'A compact test scenario.' }
   };
-  api.setup(scenario, null, 'Name: Rowan\\nLocation: North Gate\\nMood: Calm');
+  api.setup(scenario, null, ['Name: Rowan', 'Location: North Gate', 'Mood: Calm'].join('\n'));
   const nif = api.buildNif();
   const records = nif.document.records;
   const types = records.map(record => record.type);
@@ -80,11 +86,7 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
   assert.equal(nif.generator.version, '2.0.0');
   assert.equal(Object.hasOwn(nif, 'v1'), false);
   assert.equal(Object.hasOwn(nif, 'chatMemory'), false);
-  assert.ok(types.includes('entity'));
-  assert.ok(types.includes('rule'));
-  assert.ok(types.includes('event'));
-  assert.ok(types.includes('fact'));
-  assert.ok(types.includes('state'));
+  for (const type of ['entity', 'rule', 'event', 'fact', 'state']) assert.ok(types.includes(type), `contains canonical ${type} records`);
   assert.ok(records.some(record => record.statement === 'Keep faith.'), 'short source content is retained');
   const secret = records.find(record => record.metadata.sourceEntryId === 'secret-1');
   assert.equal(secret.protection.level, 'secret');
@@ -94,7 +96,7 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
   assert.ok(player);
   assert.ok(records.filter(record => record.type === 'state').every(record => record.subjectId === player.id));
   assert.equal(nif.document.extensions.scenarioImporter.sourcePayload.exportMeta.site, 'FixtureSite');
-  assert.equal(nif.lorebook.entries && typeof nif.lorebook.entries, 'object');
+  assert.equal(typeof nif.lorebook.entries, 'object');
   assert.equal(nif.checksum, api.checksum(nif), 'NIF checksum matches Nexus Memory v2 algorithm');
   const second = api.buildNif();
   assert.deepEqual(records.map(record => record.id), second.document.records.map(record => record.id), 'record IDs are deterministic across repeated exports');
