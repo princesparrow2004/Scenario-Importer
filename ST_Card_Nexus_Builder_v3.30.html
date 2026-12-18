@@ -96,10 +96,7 @@
       <textarea id="creatorNotesInput" placeholder="Auto-extracted overview / creator notes..." style="min-height:60px;"></textarea>
     </details>
 
-    <label class="row-inline" style="margin-top:14px;">
-      <input type="checkbox" id="skipCardLorebookChk" checked>
-      <span>Skip embedding Lorebook inside PNG Card (Use Nexus Memory v2 JSON instead)</span>
-    </label>
+    <div class="hint" style="margin-top:14px;">Standard card exports omit embedded Lorebook entries to prevent duplicate memory injection. Master card exports retain them. The NIF and standalone World Info preserve the full data.</div>
 
     <label class="row-inline" style="margin-top:10px;">
       <input type="checkbox" id="embedAutoAvatarRegexChk">
@@ -107,11 +104,13 @@
     </label>
 
     <div class="preview" id="previewBox"></div>
-    <button id="convertBtn" disabled>Build &amp; Download SillyTavern PNG Card</button>
+    <button id="convertBtn" disabled>Build &amp; Download Standard PNG Card</button>
+    <button id="masterPngBtn" class="utility" disabled>Download Master PNG Card (with Lorebook)</button>
     <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory v2 JSON (NIF)</button>
-    <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: PNG + JSON + all assets)</button>
+    <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: Standard + Master + NIF + assets)</button>
     <div class="btn-grid">
-      <button id="jsonCardBtn" class="utility" disabled>Download V2 Card (.json)</button>
+      <button id="jsonCardBtn" class="utility" disabled>Download Standard V2 Card (.json)</button>
+      <button id="masterJsonBtn" class="utility" disabled>Download Master V2 Card (.json)</button>
       <button id="lorebookBtn" class="utility" disabled>Download World Info (.json)</button>
     </div>
     <div id="status" class="status"></div>
@@ -124,7 +123,8 @@ const nameInput = document.getElementById('nameInput');
 const sceneSelectWrap = document.getElementById('sceneSelectWrap');
 const sceneSelect = document.getElementById('sceneSelect');
 const firstMesInput = document.getElementById('firstMesInput');
-const skipCardLorebookChk = document.getElementById('skipCardLorebookChk');
+const masterPngBtn = document.getElementById('masterPngBtn');
+const masterJsonBtn = document.getElementById('masterJsonBtn');
 const embedAutoAvatarRegexChk = document.getElementById('embedAutoAvatarRegexChk');
 const coverSelect = document.getElementById('coverSelect');
 const coverUrlInput = document.getElementById('coverUrlInput');
@@ -1299,7 +1299,7 @@ function updateCombinedPreview() {
   const recordCount = nifData.document.records.length;
   const recordsByType = nifData.document.records.reduce((counts, record) => { counts[record.type] = (counts[record.type] || 0) + 1; return counts; }, {});
   const recordSummary = Object.entries(recordsByType).map(([type, count]) => `${type}: ${count}`).join(' | ') || 'No canonical records';
-  convertBtn.disabled = false; jsonCardBtn.disabled = false; nexusBtn.disabled = false;
+  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false;
   if (!zipRunning) zipBtn.disabled = false;
   lorebookBtn.disabled = Object.keys(previewCard.data.character_book?.entries || {}).length === 0;
   statusEl.style.color = '#60a5fa';
@@ -2439,8 +2439,7 @@ convertBtn.addEventListener('click', async () => {
   convertBtn.textContent = '⏳ Merging Files & Building PNG Card...';
 
   try {
-    const includeLore = !skipCardLorebookChk.checked;
-    const stV2Card = buildStV2CardData({ includeLorebook: includeLore, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const stV2Card = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
     const name = stV2Card.name;
     const loreCount = stV2Card.data.character_book?.entries?.length || 0;
     const coverUrl = coverUrlInput.value.trim();
@@ -2458,7 +2457,7 @@ convertBtn.addEventListener('click', async () => {
       `• Cover Image: ${coverSource}\n` +
       `• First Message: ${stV2Card.first_mes ? stV2Card.first_mes.length + ' chars' : 'Empty (ready for custom start)'}\n` +
       `• Alternate Greetings: ${stV2Card.data.alternate_greetings.length}\n` +
-      `• Embedded V2 Lorebook: ${includeLore ? loreCount + ' entries' : 'Skipped (Use Nexus Memory JSON)'}`;
+      `• Embedded V2 Lorebook: omitted from standard card (${loreCount} entries preserved in NIF/World Info)`;
   } catch (err) {
     console.error(err);
     statusEl.style.color = '#f87171';
@@ -2491,7 +2490,7 @@ nexusBtn.addEventListener('click', () => {
 
 jsonCardBtn.addEventListener('click', () => {
   if (!loadedJson) return;
-  const stV2Card = buildStV2CardData({ includeLorebook: !skipCardLorebookChk.checked, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+  const stV2Card = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
   const safeName = stV2Card.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
   triggerDownload(
     new Blob([JSON.stringify(stV2Card, null, 2)], { type: 'application/json;charset=utf-8' }),
@@ -2499,6 +2498,42 @@ jsonCardBtn.addEventListener('click', () => {
   );
   statusEl.style.color = '#34d399';
   statusEl.textContent = `✅ Downloaded V2 Card JSON: "${safeName}_SillyTavern_Card_v2.json"`;
+});
+
+masterPngBtn.addEventListener('click', async () => {
+  if (!loadedJson) return;
+  masterPngBtn.disabled = true;
+  masterPngBtn.textContent = '⏳ Building Master PNG Card...';
+  try {
+    const masterCard = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrlInput.value.trim(), masterCard.name);
+    const finalPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(masterCard)));
+    const safeName = masterCard.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([finalPng], { type: 'image/png' }), `${safeName}_Master_SillyTavern_Card.png`);
+    statusEl.style.color = '#34d399';
+    statusEl.textContent = `✅ Downloaded Master PNG Card with ${masterCard.data.character_book?.entries?.length || 0} Lorebook entries. Cover: ${coverSource}`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Master PNG: ' + err.message;
+  } finally {
+    masterPngBtn.disabled = !loadedJson;
+    masterPngBtn.textContent = 'Download Master PNG Card (with Lorebook)';
+  }
+});
+
+masterJsonBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  try {
+    const masterCard = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const safeName = masterCard.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([JSON.stringify(masterCard, null, 2)], { type: 'application/json;charset=utf-8' }),
+      `${safeName}_Master_SillyTavern_Card_v2.json`);
+    statusEl.style.color = '#34d399';
+    statusEl.textContent = `✅ Downloaded Master V2 Card JSON with ${masterCard.data.character_book?.entries?.length || 0} Lorebook entries.`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Master V2 JSON: ' + err.message;
+  }
 });
 
 lorebookBtn.addEventListener('click', () => {
@@ -2538,19 +2573,25 @@ zipBtn.addEventListener('click', async () => {
     if (entriesSnapshot.length) await Promise.all(Array.from({ length: Math.min(3, entriesSnapshot.length) }, worker));
     const name = nameInput.value.trim() || 'Imported Scenario';
     const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
-    const cardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
-    const nifData = buildNexusMemoryV2Nif({ cardData });
-    const worldInfo = toStandaloneWorldInfo(cardData.data.character_book);
+    const masterCardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const standardCardData = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const nifData = buildNexusMemoryV2Nif({ cardData: masterCardData });
+    const worldInfo = toStandaloneWorldInfo(masterCardData.data.character_book);
     const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrlInput.value.trim(), name);
-    const cardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(cardData)));
+    const cardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(standardCardData)));
+    const masterCardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(masterCardData)));
     const nifPath = `scenario/${safeName}_NexusMemory_v2.nif.json`;
     const cardJsonPath = `scenario/${safeName}_SillyTavern_Card_v2.json`;
     const cardPngPath = `scenario/${safeName}_SillyTavern_Card.png`;
+    const masterCardJsonPath = `scenario/${safeName}_Master_SillyTavern_Card_v2.json`;
+    const masterCardPngPath = `scenario/${safeName}_Master_SillyTavern_Card.png`;
     const worldInfoPath = `scenario/${safeName}_WorldInfo.json`;
     const icaManifestPath = 'ica/manifest.json';
     const zipFiles = [
       { name: cardPngPath, data: cardPng },
-      { name: cardJsonPath, data: new TextEncoder().encode(JSON.stringify(cardData, null, 2)) },
+      { name: cardJsonPath, data: new TextEncoder().encode(JSON.stringify(standardCardData, null, 2)) },
+      { name: masterCardPngPath, data: masterCardPng },
+      { name: masterCardJsonPath, data: new TextEncoder().encode(JSON.stringify(masterCardData, null, 2)) },
       { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nifData, null, 2)) },
       { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) }
     ];
@@ -2580,7 +2621,7 @@ zipBtn.addEventListener('click', async () => {
     const sourceMeta = loadedJson?.exportMeta || {};
     const icaManifest = buildIcaPackageManifest({
       scenarioName: name, assets: icaAssets, sourceMeta,
-      files: { characterCardPng: cardPngPath, characterCardJson: cardJsonPath, nexusMemoryNif: nifPath, worldInfoJson: worldInfoPath }
+      files: { characterCardPng: cardPngPath, characterCardJson: cardJsonPath, masterCharacterCardPng: masterCardPngPath, masterCharacterCardJson: masterCardJsonPath, nexusMemoryNif: nifPath, worldInfoJson: worldInfoPath }
     });
     const packageManifest = {
       format: 'scenario-importer-package', formatVersion: 2, generatedAt: new Date().toISOString(),
@@ -2589,6 +2630,8 @@ zipBtn.addEventListener('click', async () => {
       files: [
         { path: cardPngPath, kind: 'sillytavern-v2-character-card-png' },
         { path: cardJsonPath, kind: 'sillytavern-v2-character-card-json' },
+        { path: masterCardPngPath, kind: 'sillytavern-v2-master-character-card-png' },
+        { path: masterCardJsonPath, kind: 'sillytavern-v2-master-character-card-json' },
         { path: nifPath, kind: 'nexus-memory-v2-nif' },
         { path: worldInfoPath, kind: 'sillytavern-world-info' },
         { path: icaManifestPath, kind: 'nexus-memory-ica-manifest' },
@@ -2610,7 +2653,8 @@ zipBtn.addEventListener('click', async () => {
     statusEl.textContent =
       `✅ Downloaded complete ICA scenario package: "${filename}" (${totalMb} MB)!\n` +
       `• PNG card: included (${coverSource})\n` +
-      `• JSON: SillyTavern V2 card + Nexus Memory v2 NIF + standalone World Info\n` +
+      `• Cards: standard PNG/JSON without Lorebook + Master PNG/JSON with Lorebook\n` +
+      `• JSON: Nexus Memory v2 NIF + standalone World Info\n` +
       `• ICA assets: ${icaAssets.length} captured image(s); ${zipStopRequested ? 'image capture stopped early' : 'image capture completed'}\n` +
       `• NIF records: ${nifData.document.records.length}; extension settings remain untouched.`;
   } catch (err) {
@@ -2618,8 +2662,8 @@ zipBtn.addEventListener('click', async () => {
     statusEl.textContent = '❌ Error building ICA scenario package: ' + err.message;
   } finally {
     zipRunning = false; zipStopRequested = false;
-    zipBtn.textContent = 'Download Complete ICA Package (.zip: PNG + JSON + all assets)';
-    zipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson;
+    zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
+    zipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
   }
 });
 </script>

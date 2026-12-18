@@ -4,10 +4,10 @@ Scenario Importer v2 is the packaging stage between Scenario Exporter and Nexus 
 
 ## Outputs
 
-- SillyTavern Character Card V2 PNG (embedded V2 card payload).
-- SillyTavern Character Card V2 JSON.
+- Standard SillyTavern Character Card V2 PNG and JSON, with embedded `character_book` omitted to prevent duplicate Lorebook/memory injection.
+- Master SillyTavern Character Card V2 PNG and JSON, with the complete embedded Lorebook retained.
 - Nexus Memory v2 NIF JSON using `format: "nexus-interchange"`, canonical `document.records`, source provenance, integrity checksum, and preserved standalone World Info.
-- Complete ICA ZIP package containing the PNG, both JSON payloads, standalone World Info, root `manifest.json`, `ica/manifest.json`, and all captured image assets.
+- Complete ICA ZIP package containing both Standard and Master card PNG/JSON variants, the NIF, standalone World Info, root `manifest.json`, `ica/manifest.json`, and all captured image assets.
 
 ## NIF details
 
@@ -26,4 +26,4 @@ Canonical records use deterministic IDs for repeatable imports. Explicit source 
 - `scenario/*_NexusMemory_v2.nif.json`: canonical NIF payload.
 - `scenario/*_WorldInfo.json`: standalone World Info.
 
-The ICA manifest maps every captured image to a package-relative path, category, asset type, MIME type, label, and source URL. Missing/unavailable images are reported as skipped; the rest of the package is still generated.
+The ICA manifest maps every captured image to a package-relative path, category, asset type, MIME type, label, and source URL. Standard card files omit the embedded Lorebook; Master card files and the NIF retain it. Missing/unavailable images are reported as skipped; the rest of the package is still generated.

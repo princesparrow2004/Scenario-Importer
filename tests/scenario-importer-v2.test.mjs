@@ -44,6 +44,7 @@ function createHarness() {
         personaSheetInput.value = persona || ''; creatorNotesInput.value = ''; embedAutoAvatarRegexChk.checked = false;
       },
       buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
+      buildCard(options) { return buildStV2CardData(options || {}); },
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest
@@ -78,7 +79,15 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     scenarioRoot: { tagline: 'A compact test scenario.' }
   };
   api.setup(scenario, null, ['Name: Rowan', 'Location: North Gate', 'Mood: Calm'].join('\n'));
-  const nif = api.buildNif();
+  const standardCard = api.buildCard({ includeLorebook: false });
+  const masterCard = api.buildCard({ includeLorebook: true });
+  assert.equal(Object.hasOwn(standardCard.data, 'character_book'), false, 'standard card omits embedded Lorebook');
+  assert.ok(masterCard.data.character_book?.entries?.length, 'Master card retains Lorebook entries');
+  assert.equal(masterCard.data.description, standardCard.data.description, 'description remains unchanged between card variants');
+  assert.equal(masterCard.data.first_mes, standardCard.data.first_mes, 'opening message remains unchanged between card variants');
+  const nif = api.buildNif({ cardData: masterCard });
+  assert.ok(nif.document.extensions.scenarioImporter.characterCard.data.character_book?.entries?.length,
+    'NIF preserves the full Master character-card payload');
   const records = nif.document.records;
   const types = records.map(record => record.type);
   assert.equal(nif.format, 'nexus-interchange');
