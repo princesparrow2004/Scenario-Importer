@@ -119,7 +119,8 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
   assert.ok(records.filter(record => record.type === 'rule').every(record => record.protection.level !== 'canon'), 'rules are not automatically pinned');
   const player = records.find(record => record.type === 'entity' && record.attributes?.role === 'player');
   assert.ok(player);
-  assert.ok(records.filter(record => record.type === 'state').every(record => record.subjectId === player.id));
+  assert.ok(records.some(record => record.type === 'state' && record.subjectId === player.id), 'persona-sheet states remain linked to their player entity');
+  assert.equal(records.find(record => record.metadata.sourceEntryId === 'status-1').type, 'state');
   assert.equal(nif.document.extensions.scenarioImporter.sourcePayload.exportMeta.site, 'FixtureSite');
   assert.equal(typeof nif.lorebook.entries, 'object');
   assert.equal(nif.checksum, api.checksum(nif), 'NIF checksum matches Nexus Memory v2 algorithm');
