@@ -74,7 +74,15 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
       { id: 'rule-1', name: 'Oath Law', category: 'rule', content: 'Every sworn oath is binding under the city charter.' },
       { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'The archivist is secretly the lost heir.' },
       { id: 'event-1', name: 'Founding', category: 'event', content: 'The city was founded after the river treaty.' },
-      { id: 'short-1', name: 'Motto', category: 'lore', content: 'Keep faith.' }
+      { id: 'short-1', name: 'Motto', category: 'lore', content: 'Keep faith.' },
+      { id: 'hidden-1', name: 'Hidden Archive', category: 'hidden', content: 'The archive is sealed.' },
+      { id: 'clue-1', name: 'Silver Clue', category: 'clue', content: 'A silver mark identifies the courier.' },
+      { id: 'mystery-1', name: 'Old Mystery', category: 'mystery', content: 'The bell rings without a keeper.' },
+      { id: 'classified-1', name: 'Classified Note', category: 'classified', content: 'The council meets at dawn.' },
+      { id: 'spoiler-1', name: 'Spoiler Note', category: 'spoiler', content: 'The map was drawn by the founder.' },
+      { id: 'cast-1', name: 'Tarin', category: 'cast', content: 'Tarin guards the eastern road.' },
+      { id: 'history-1', name: 'Treaty', category: 'history', content: 'The river treaty ended the dispute.' },
+      { id: 'status-1', name: 'Current Status', category: 'status', content: 'The northern gate is closed.' }
     ],
     scenarioRoot: { tagline: 'A compact test scenario.' }
   };
@@ -100,6 +108,14 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
   const secret = records.find(record => record.metadata.sourceEntryId === 'secret-1');
   assert.equal(secret.protection.level, 'secret');
   assert.equal(secret.truthStatus, undefined, 'secrecy does not invent epistemic certainty');
+  for (const id of ['hidden-1', 'clue-1', 'mystery-1', 'classified-1', 'spoiler-1']) {
+    const protectedRecord = records.find(record => record.metadata.sourceEntryId === id);
+    assert.ok(protectedRecord, `preserves ${id}`);
+    assert.equal(protectedRecord.protection.level, 'secret', `${id} remains protected`);
+  }
+  assert.equal(records.find(record => record.metadata.sourceEntryId === 'cast-1').type, 'entity');
+  assert.equal(records.find(record => record.metadata.sourceEntryId === 'history-1').type, 'event');
+  assert.equal(records.find(record => record.metadata.sourceEntryId === 'status-1').type, 'state');
   assert.ok(records.filter(record => record.type === 'rule').every(record => record.protection.level !== 'canon'), 'rules are not automatically pinned');
   const player = records.find(record => record.type === 'entity' && record.attributes?.role === 'player');
   assert.ok(player);
