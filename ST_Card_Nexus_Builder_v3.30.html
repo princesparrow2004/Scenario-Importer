@@ -2183,12 +2183,15 @@ function buildNexusMemoryV2Nif({ cardData = null, includeSourcePayload = true } 
     const category = String(entry.category || '').trim(), categoryKey = category.toLowerCase();
     const content = String(entry.content || '').trim(), entryName = String(entry.entryName || 'Imported Entry').trim();
     if (!content) return;
+    // Shared category contract with Nexus Memory's direct Scenario Exporter
+    // importer. Keep aliases explicit and deterministic; never infer secrets from
+    // their prose, only from the supplied category.
     let type = 'fact';
-    if (/^(character|characters|npc|npcs|person|people|creature|creatures)$/.test(categoryKey)) type = 'entity';
-    else if (/^(location|locations|place|places|faction|factions|organization|organizations|organisation|organisations)$/.test(categoryKey)) type = 'entity';
-    else if (/^(rule|rules|world rule|world rules|magic system|magic|system|mechanic|mechanics|guideline|guidelines|law|laws)$/.test(categoryKey)) type = 'rule';
-    else if (/^(event|events)$/.test(categoryKey)) type = 'event';
-    const explicitSecret = /^(secret|secrets|classified|spoiler)$/.test(categoryKey);
+    const explicitSecret = /secret|hidden|clue|mystery|classified|spoiler/.test(categoryKey);
+    if (!explicitSecret && /^(character|characters|npc|npcs|person|people|individual|cast|protagonist|antagonist|creature|creatures|species|location|locations|place|places|region|city|town|country|building|landmark|district|faction|factions|guild|organization|organizations|organisation|organisations|clan|house|order)$/.test(categoryKey)) type = 'entity';
+    else if (!explicitSecret && /^(rule|rules|world rule|world rules|magic system|magic|system|mechanic|mechanics|guideline|guidelines|law|laws|policy|policies|protocol|doctrine|regulation|restriction)$/.test(categoryKey)) type = 'rule';
+    else if (!explicitSecret && /^(event|events|history|historical|incident|chronology|past events|historical lore)$/.test(categoryKey)) type = 'event';
+    else if (!explicitSecret && /^(state|states|status|condition)$/.test(categoryKey)) type = 'state';
     const key = type === 'entity' ? `${categoryKey}:${entryName.toLowerCase()}` : `${categoryKey}:${entryName.toLowerCase()}:${normalizeContentForDedup(content)}`;
     const record = makeBaseRecord(type, entryName, content, category, entry.sourceData, explicitSecret ? 'secret' : 'none', key);
     if (type === 'entity') Object.assign(record, {
