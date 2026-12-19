@@ -247,7 +247,7 @@ test('ICA-only ZIP is a standalone portrait pack and leaves the complete scenari
   assert.ok(script.includes("asset.assetType === 'character_avatar' || asset.assetType === 'intimacy_portrait'"));
   assert.ok(script.includes("name: 'ica/manifest.json'"));
   assert.ok(script.includes('_ICA_Only_v1.zip'));
-  assert.ok(script.includes('scenario covers and lore illustrations'));
+  assert.ok(script.includes('Lore images, covers, cards, NIF and World Info: excluded'));
   assert.ok(script.includes('const zipBlob = buildStoredZip(zipFiles)'));
   assert.ok(script.includes('_ICA_Scenario_Package_v2.zip'));
 });
