@@ -74,6 +74,15 @@ test('application script parses and legacy memory output is absent', () => {
   assert.ok(script.includes('Download Complete ICA Package'));
 });
 
+test('ZIP image capture processes entries in batches of 20 with bounded concurrency', () => {
+  assert.ok(script.includes('const ZIP_IMAGE_BATCH_SIZE = 20;'));
+  assert.ok(script.includes('const ZIP_IMAGE_WORKERS = 3;'));
+  assert.ok(script.includes('entriesSnapshot.slice(batchStart, batchStart + ZIP_IMAGE_BATCH_SIZE)'));
+  assert.ok(script.includes('batchStart += ZIP_IMAGE_BATCH_SIZE'));
+  assert.ok(script.includes('Math.min(ZIP_IMAGE_WORKERS, batchEntries.length)'));
+  assert.ok(script.includes('results[resultIndex] = { entry, res }'));
+});
+
 test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy payload', () => {
   const api = createHarness();
   const scenario = {
