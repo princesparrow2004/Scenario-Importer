@@ -241,7 +241,7 @@ test('description extraction falls back to scenarioRoot when no labelled tab des
 
 
 test('ICA-only ZIP is a standalone portrait pack and leaves the complete scenario package intact', () => {
-  assert.ok(script.includes('id="icaOnlyZipBtn"'));
+  assert.ok(html.includes('id="icaOnlyZipBtn"'));
   assert.ok(script.includes("zipOutputMode = 'ica-only'"));
   assert.ok(script.includes("format: 'nexus-memory-ica-assets'"));
   assert.ok(script.includes("asset.assetType === 'character_avatar' || asset.assetType === 'intimacy_portrait'"));
