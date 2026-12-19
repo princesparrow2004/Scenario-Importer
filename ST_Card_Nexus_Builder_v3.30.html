@@ -1143,7 +1143,34 @@ function populateEditorFields(name) {
     domParsed.tagline ||
     ''
   ).trim();
-  const mainDesc = (details.textareas?.[0]?.value || apiMain.description || sr.description || richTexts[0] || tabText(details) || '').trim();
+  // Prefer the explicitly labelled public scenario-card description. The first
+  // Details textarea is normally the title, not the description (FictionLab).
+  const findDescriptionTextarea = (tab) => {
+    if (!Array.isArray(tab?.textareas)) return '';
+    const match = tab.textareas.find(t => {
+      const label = String(t?.label || '');
+      return /scenario card|what.{0,40}scenario.{0,20}about|short description|tagline|description/i.test(label)
+        && !/backstory|first message|events?|system prompt/i.test(label);
+    });
+    return typeof match?.value === 'string' ? match.value.trim() : '';
+  };
+  const labelledDetailsDesc = findDescriptionTextarea(details);
+  const labelledIntroDesc = findDescriptionTextarea(intro);
+  const titleLabelledFirst = /scenario title|title\b/i.test(String(details.textareas?.[0]?.label || ''));
+  const positionalDetailsDesc = titleLabelledFirst && typeof details.textareas?.[1]?.value === 'string'
+    ? details.textareas[1].value.trim()
+    : '';
+  const mainDesc = (
+    labelledDetailsDesc ||
+    apiMain.description ||
+    sr.description ||
+    labelledIntroDesc ||
+    richTexts[0] ||
+    positionalDetailsDesc ||
+    tabText(details) ||
+    tabText(intro) ||
+    ''
+  ).trim();
   const descParts = [];
   if (tagline) descParts.push(tagline);
   if (mainDesc && mainDesc !== tagline) descParts.push(mainDesc);

@@ -45,6 +45,8 @@ function createHarness() {
       },
       buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
       buildCard(options) { return buildStV2CardData(options || {}); },
+      populateEditorFields(name) { populateEditorFields(name); },
+      getDescription() { return descInput.value; },
       setCardFields(fields = {}) {
         if ('description' in fields) descInput.value = fields.description;
         if ('firstMes' in fields) firstMesInput.value = fields.firstMes;
@@ -201,4 +203,38 @@ test('ICA package manifest and ZIP preserve package files and image assets', asy
   const eocd = bytes.length - 22;
   assert.equal(view.getUint32(eocd, true), 0x06054b50);
   assert.equal(view.getUint16(eocd + 10, true), 2, 'ZIP contains both manifest and asset');
+});
+
+
+test('scenario-card description is selected instead of the Details title textarea', () => {
+  const api = createHarness();
+  const description = '1912. Monsters are devouring the world, and Lunmere trains mages to fight them. Here, magic is everything: the Bright rule, the Common climb, and the Dim are owned. Where will you stand?';
+  const scenario = {
+    exportMeta: { title: 'Lunmere Magic Academy (Modified)' },
+    tabsData: {
+      Details: {
+        textareas: [
+          { label: 'Scenario Title. ex. A Forbidden Spell', value: 'Lunmere Magic Academy (Modified)' },
+          { label: "This will be shown in the scenario card. It won't affect how the AI replies but informs users on what the scenario is about.", value: description },
+          { label: "Write the scenario's backstory here.", value: 'Long-form setting and backstory text.' }
+        ]
+      }
+    },
+    scenarioRoot: { description: 'This is a lower-priority fallback and must not override the labelled card description.' }
+  };
+  api.setup(scenario);
+  api.populateEditorFields('Lunmere Magic Academy (Modified)');
+  assert.equal(api.getDescription(), description,
+    'PNG card description comes from the labelled public description field, not the title or backstory');
+});
+
+test('description extraction falls back to scenarioRoot when no labelled tab description exists', () => {
+  const api = createHarness();
+  const description = 'A reliable API-level description for this scenario.';
+  api.setup({
+    tabsData: { Details: { textareas: [{ label: 'Scenario Title', value: 'Example' }] } },
+    scenarioRoot: { description }
+  });
+  api.populateEditorFields('Example');
+  assert.equal(api.getDescription(), description);
 });
