@@ -2588,18 +2588,26 @@ zipBtn.addEventListener('click', async () => {
   const entriesSnapshot = [...detectedImageEntries];
   try {
     const results = new Array(entriesSnapshot.length);
-    let nextIdx = 0, processedCount = 0, okCount = 0, totalBytes = 0;
-    const worker = async () => {
-      while (!zipStopRequested) {
-        const i = nextIdx++; if (i >= entriesSnapshot.length) break;
-        const entry = entriesSnapshot[i], res = await fetchImageAsCompactWebpBytes(entry.url);
-        processedCount++;
-        if (res) { okCount++; totalBytes += res.data.length; results[i] = { entry, res }; }
-        statusEl.style.color = '#a5b4fc';
-        statusEl.textContent = `⏳ Building ICA asset package (${processedCount}/${entriesSnapshot.length} images checked, ${okCount} captured) • ${(totalBytes / 1048576).toFixed(1)} MB...\n• Latest: ${entry.label || entry.url}`;
-      }
-    };
-    if (entriesSnapshot.length) await Promise.all(Array.from({ length: Math.min(3, entriesSnapshot.length) }, worker));
+    const ZIP_IMAGE_BATCH_SIZE = 20;
+    const ZIP_IMAGE_WORKERS = 3;
+    let processedCount = 0, okCount = 0, totalBytes = 0;
+    for (let batchStart = 0; batchStart < entriesSnapshot.length && !zipStopRequested; batchStart += ZIP_IMAGE_BATCH_SIZE) {
+      const batchEntries = entriesSnapshot.slice(batchStart, batchStart + ZIP_IMAGE_BATCH_SIZE);
+      let nextIdx = 0;
+      const worker = async () => {
+        while (!zipStopRequested) {
+          const batchIndex = nextIdx++;
+          if (batchIndex >= batchEntries.length) break;
+          const resultIndex = batchStart + batchIndex;
+          const entry = batchEntries[batchIndex], res = await fetchImageAsCompactWebpBytes(entry.url);
+          processedCount++;
+          if (res) { okCount++; totalBytes += res.data.length; results[resultIndex] = { entry, res }; }
+          statusEl.style.color = '#a5b4fc';
+          statusEl.textContent = `⏳ Building ICA asset package (batch ${Math.floor(batchStart / ZIP_IMAGE_BATCH_SIZE) + 1}/${Math.ceil(entriesSnapshot.length / ZIP_IMAGE_BATCH_SIZE)} • ${processedCount}/${entriesSnapshot.length} images checked, ${okCount} captured) • ${(totalBytes / 1048576).toFixed(1)} MB...\\n• Latest: ${entry.label || entry.url}`;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(ZIP_IMAGE_WORKERS, batchEntries.length) }, worker));
+    }
     const name = nameInput.value.trim() || 'Imported Scenario';
     const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
     const masterCardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
