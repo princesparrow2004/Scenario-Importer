@@ -2272,7 +2272,13 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
   const descParts = [];
   if (baseDesc) descParts.push(baseDesc);
   if (personaSheet) descParts.push(`[Player Character Sheet]\n${personaSheet}`);
-  const description = descParts.join('\n\n').trim();
+  // Standard cards are deliberately minimal: the Master ZIP/NIF owns all
+  // scenario memory, player sheets, lore and auxiliary prompt fields.
+  // Keep only the source description in the standard card; persona sheets
+  // are exported through Nexus Memory rather than duplicated into the PNG.
+  const description = includeLorebook
+    ? descParts.join('\n\n').trim()
+    : baseDesc;
 
   const personality = personalityInput.value.trim();
   const scenarioText = scenarioInput.value.trim();
@@ -2365,6 +2371,26 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
       recursive_scanning: false,
       extensions: {},
       entries: bookEntries
+    };
+  }
+
+  // A standard card is only a lightweight launch shell. Its PNG pixels
+  // provide the thumbnail; the Master ZIP carries the full character card,
+  // NIF, Lorebook, chat backup and assets.
+  if (!includeLorebook) {
+    const minimalData = {
+      name,
+      description: normalizeUserMacro(description),
+      first_mes: normalizeUserMacro(firstMes),
+      extensions: {}
+    };
+    return {
+      name,
+      description,
+      first_mes: firstMes,
+      spec: 'chara_card_v2',
+      spec_version: '2.0',
+      data: minimalData
     };
   }
 
