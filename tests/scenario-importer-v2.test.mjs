@@ -45,6 +45,16 @@ function createHarness() {
       },
       buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
       buildCard(options) { return buildStV2CardData(options || {}); },
+      setCardFields(fields = {}) {
+        if ('description' in fields) descInput.value = fields.description;
+        if ('firstMes' in fields) firstMesInput.value = fields.firstMes;
+        if ('personality' in fields) personalityInput.value = fields.personality;
+        if ('scenario' in fields) scenarioInput.value = fields.scenario;
+        if ('example' in fields) mesExampleInput.value = fields.example;
+        if ('systemPrompt' in fields) systemPromptInput.value = fields.systemPrompt;
+        if ('postHistory' in fields) postHistoryInput.value = fields.postHistory;
+        if ('creatorNotes' in fields) creatorNotesInput.value = fields.creatorNotes;
+      },
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest
@@ -87,11 +97,31 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     scenarioRoot: { tagline: 'A compact test scenario.' }
   };
   api.setup(scenario, null, ['Name: Rowan', 'Location: North Gate', 'Mood: Calm'].join('\n'));
+  api.setCardFields({
+    description: 'A compact public-facing scenario description.',
+    firstMes: 'Welcome to the North Gate.',
+    personality: 'This must stay in the Master card only.',
+    scenario: 'Surface-level plot memory must stay in the Master card only.',
+    example: 'Example dialogue must stay in the Master card only.',
+    systemPrompt: 'System prompt must stay in the Master card only.',
+    postHistory: 'Author notes must stay in the Master card only.',
+    creatorNotes: 'Creator notes must stay in the Master card only.'
+  });
   const standardCard = api.buildCard({ includeLorebook: false });
   const masterCard = api.buildCard({ includeLorebook: true });
+  assert.deepEqual(Object.keys(standardCard.data).sort(), ['description', 'extensions', 'first_mes', 'name'],
+    'standard PNG/JSON card contains only name, description, first message and empty extensions');
+  assert.deepEqual(Object.keys(standardCard).sort(), ['data', 'description', 'first_mes', 'name', 'spec', 'spec_version'],
+    'standard card top-level payload contains no auxiliary scenario fields');
+  assert.equal(standardCard.data.description, 'A compact public-facing scenario description.',
+    'standard card keeps the supplied description without appending the player sheet');
+  assert.equal(standardCard.data.first_mes, 'Welcome to the North Gate.', 'standard card keeps the opening message');
   assert.equal(Object.hasOwn(standardCard.data, 'character_book'), false, 'standard card omits embedded Lorebook');
   assert.ok(masterCard.data.character_book?.entries?.length, 'Master card retains Lorebook entries');
-  assert.equal(masterCard.data.description, standardCard.data.description, 'description remains unchanged between card variants');
+  assert.ok(masterCard.data.personality.includes('Master card only'), 'Master card retains personality');
+  assert.ok(masterCard.data.scenario.includes('Surface-level plot memory'), 'Master card retains scenario memory');
+  assert.ok(masterCard.data.system_prompt.includes('Master card only'), 'Master card retains system prompt');
+  assert.ok(masterCard.data.description.includes('[Player Character Sheet]'), 'Master card retains the player sheet');
   assert.equal(masterCard.data.first_mes, standardCard.data.first_mes, 'opening message remains unchanged between card variants');
   const nif = api.buildNif({ cardData: masterCard });
   assert.ok(nif.document.extensions.scenarioImporter.characterCard.data.character_book?.entries?.length,
