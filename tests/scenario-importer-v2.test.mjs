@@ -80,6 +80,7 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     exportMeta: { site: 'FixtureSite', url: 'https://fixture.invalid/scenario/1', version: '6.1', exportedAt: '2026-12-17T00:00:00.000Z' },
     fullLoreAndCharacters: [
       { id: 'char-1', name: 'Mira', category: 'character', content: 'Mira is the keeper of the northern archive.', keys: ['Mira'], enabled: true },
+      { id: 'kaito-1', name: 'Kaito Ogasawara', category: 'character', content: 'Lunar Hall third-year Gale mage and dueling champion, arrogant and cruel in public, who keeps Elias Pemberton as his secret confidant.', keys: ['Kaito Ogasawara', 'Kaito', 'Elias Pemberton'], enabled: true },
       { id: 'loc-1', name: 'North Gate', category: 'location', content: 'The North Gate connects the old city to the river road.' },
       { id: 'rule-1', name: 'Oath Law', category: 'rule', content: 'Every sworn oath is binding under the city charter.' },
       { id: 'secret-1', name: 'Hidden Heir', category: 'secret', content: 'The archivist is secretly the lost heir.' },
@@ -117,7 +118,19 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     'standard card keeps the supplied description without appending the player sheet');
   assert.equal(standardCard.data.first_mes, 'Welcome to the North Gate.', 'standard card keeps the opening message');
   assert.equal(Object.hasOwn(standardCard.data, 'character_book'), false, 'standard card omits embedded Lorebook');
+  const standardSerialized = JSON.stringify(standardCard);
+  assert.equal(standardSerialized.includes('Kaito Ogasawara'), false,
+    'standard card excludes surface-level character directory entries such as Kaito');
+  assert.equal(standardSerialized.includes('Elias Pemberton'), false,
+    'standard card excludes character relationship summaries');
   assert.ok(masterCard.data.character_book?.entries?.length, 'Master card retains Lorebook entries');
+  const kaitoEntry = masterCard.data.character_book.entries.find(entry =>
+    String(entry.comment || entry.name || '').includes('Kaito Ogasawara') ||
+    String(entry.content || '').includes('Kaito Ogasawara')
+  );
+  assert.ok(kaitoEntry, 'Master card preserves Kaito character entry');
+  assert.ok(JSON.stringify(kaitoEntry).includes('Elias Pemberton'),
+    'Master card preserves Kaito relationship details');
   assert.ok(masterCard.data.personality.includes('Master card only'), 'Master card retains personality');
   assert.ok(masterCard.data.scenario.includes('Surface-level plot memory'), 'Master card retains scenario memory');
   assert.ok(masterCard.data.system_prompt.includes('Master card only'), 'Master card retains system prompt');
