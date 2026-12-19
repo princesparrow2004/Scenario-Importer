@@ -238,3 +238,16 @@ test('description extraction falls back to scenarioRoot when no labelled tab des
   api.populateEditorFields('Example');
   assert.equal(api.getDescription(), description);
 });
+
+
+test('ICA-only ZIP is a standalone portrait pack and leaves the complete scenario package intact', () => {
+  assert.ok(html.includes('id="icaOnlyZipBtn"'));
+  assert.ok(script.includes("zipOutputMode = 'ica-only'"));
+  assert.ok(script.includes("format: 'nexus-memory-ica-assets'"));
+  assert.ok(script.includes("asset.assetType === 'character_avatar' || asset.assetType === 'intimacy_portrait'"));
+  assert.ok(script.includes("name: 'ica/manifest.json'"));
+  assert.ok(script.includes('_ICA_Only_v1.zip'));
+  assert.ok(script.includes('Lore images, covers, cards, NIF and World Info: excluded'));
+  assert.ok(script.includes('const zipBlob = buildStoredZip(zipFiles)'));
+  assert.ok(script.includes('_ICA_Scenario_Package_v2.zip'));
+});

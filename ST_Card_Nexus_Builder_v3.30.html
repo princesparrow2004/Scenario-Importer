@@ -108,6 +108,7 @@
     <button id="masterPngBtn" class="utility" disabled>Download Master PNG Card (with Lorebook)</button>
     <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory v2 JSON (NIF)</button>
     <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: Standard + Master + NIF + assets)</button>
+    <button id="icaOnlyZipBtn" class="utility" disabled>Download ICA-Only ZIP (character + intimacy portraits)</button>
     <div class="btn-grid">
       <button id="jsonCardBtn" class="utility" disabled>Download Standard V2 Card (.json)</button>
       <button id="masterJsonBtn" class="utility" disabled>Download Master V2 Card (.json)</button>
@@ -140,6 +141,13 @@ const creatorNotesInput = document.getElementById('creatorNotesInput');
 const convertBtn = document.getElementById('convertBtn');
 const nexusBtn = document.getElementById('nexusBtn');
 const zipBtn = document.getElementById('zipBtn');
+const icaOnlyZipBtn = document.getElementById('icaOnlyZipBtn');
+let zipOutputMode = 'complete';
+icaOnlyZipBtn.addEventListener('click', () => {
+  if (zipRunning) return;
+  zipOutputMode = 'ica-only';
+  zipBtn.click();
+});
 const jsonCardBtn = document.getElementById('jsonCardBtn');
 const lorebookBtn = document.getElementById('lorebookBtn');
 const statusEl = document.getElementById('status');
@@ -2683,6 +2691,55 @@ zipBtn.addEventListener('click', async () => {
       });
     }
     const sourceMeta = loadedJson?.exportMeta || {};
+    if (zipOutputMode === 'ica-only') {
+      // Standalone ICA asset pack: intentionally excludes card, NIF, World Info,
+      // Lorebook, scenario cover and lore illustrations. Only character-owned
+      // default and intimacy portraits are included.
+      const portraitAssets = icaAssets.filter(asset =>
+        asset.assetType === 'character_avatar' || asset.assetType === 'intimacy_portrait'
+      );
+      const portraitPaths = new Set(portraitAssets.map(asset => asset.path));
+      const icaOnlyManifest = buildIcaPackageManifest({
+        scenarioName: name,
+        assets: portraitAssets,
+        sourceMeta,
+        files: {}
+      });
+      const icaOnlyPackageManifest = {
+        format: 'nexus-memory-ica-assets',
+        formatVersion: 1,
+        kind: 'inline-character-assets',
+        generatedAt: new Date().toISOString(),
+        generator: { name: 'Scenario Importer', version: '2.0.0' },
+        scenario: { name, sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+        icaManifest: 'ica/manifest.json',
+        imageCount: portraitAssets.length,
+        captureStoppedEarly: zipStopRequested,
+        files: [
+          { path: 'ica/manifest.json', kind: 'nexus-memory-ica-manifest' },
+          ...portraitAssets.map(asset => ({ path: asset.path, kind: asset.assetType, assetId: asset.id }))
+        ]
+      };
+      const icaOnlyFiles = [
+        ...zipFiles.filter(file => portraitPaths.has(file.name)),
+        { name: 'ica/manifest.json', data: new TextEncoder().encode(JSON.stringify(icaOnlyManifest, null, 2)) },
+        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(icaOnlyPackageManifest, null, 2)) },
+        { name: 'README.txt', data: new TextEncoder().encode(
+          'Nexus Memory ICA-only asset package\\n\\nContains only character default portraits and intimacy/alternate portraits listed in ica/manifest.json. It does not contain scenario cards, lorebooks, NIF memory data, World Info, scenario covers, or lore illustrations. Import this ZIP from the standalone ICA extension.\\n'
+        ) }
+      ];
+      const icaOnlyBlob = buildStoredZip(icaOnlyFiles);
+      const icaOnlyMb = (icaOnlyBlob.size / 1048576).toFixed(2);
+      const icaOnlyFilename = `${safeName}_ICA_Only_v1.zip`;
+      triggerDownload(icaOnlyBlob, icaOnlyFilename);
+      statusEl.style.color = '#34d399';
+      statusEl.textContent =
+        `✅ Downloaded ICA-only asset package: "${icaOnlyFilename}" (${icaOnlyMb} MB)!\\n` +
+        `• Character/default + intimacy portraits: ${portraitAssets.length}\\n` +
+        `• Lore images, covers, cards, NIF and World Info: excluded\\n` +
+        `${zipStopRequested ? 'Image capture stopped early.' : 'Image capture completed.'}`;
+      return;
+    }
     const icaManifest = buildIcaPackageManifest({
       scenarioName: name, assets: icaAssets, sourceMeta,
       files: { characterCardPng: cardPngPath, characterCardJson: cardJsonPath, masterCharacterCardPng: masterCardPngPath, masterCharacterCardJson: masterCardJsonPath, nexusMemoryNif: nifPath, worldInfoJson: worldInfoPath }
@@ -2727,7 +2784,8 @@ zipBtn.addEventListener('click', async () => {
   } finally {
     zipRunning = false; zipStopRequested = false;
     zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
-    zipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
+    zipOutputMode = 'complete';
+    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
   }
 });
 </script>
