@@ -2824,6 +2824,62 @@ zipBtn.addEventListener('click', async () => {
     const name = nameInput.value.trim() || 'Imported Scenario';
     const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
     const masterCardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const sourceMeta = loadedJson?.exportMeta || {};
+    const icaAssets = [], aventuraPortraitAssets = [], imageFiles = [], usedNames = new Set();
+    for (let i = 0; i < results.length; i++) {
+      const item = results[i]; if (!item) continue;
+      const { entry, res } = item, rawLabel = (entry.label || '').trim();
+      const labelCategory = (rawLabel.match(/^\s*\[([^\]]+)\]\s*/) || [])[1] || '';
+      const category = (labelCategory || String(entry.category || '')).replace(/^\[|\]$/g, '').trim();
+      const categoryKey = category.toLowerCase();
+      const isCover = /^cover\s*:/i.test(rawLabel);
+      const isIntimacy = /^(intimacy|intimate)$/i.test(categoryKey);
+      const isCharacter = /^(character|characters|npc|npcs|person|people|hero|heroine|villain|protagonist|antagonist|companion|party|cast|member|members|ally|allies)$/i.test(categoryKey);
+      const assetType = isCover ? 'scenario_cover' : (isIntimacy ? 'intimacy_portrait' : (isCharacter ? 'character_avatar' : 'lore_image'));
+      const folder = isCharacter || isIntimacy ? 'characters' : 'lore';
+      const baseName = rawLabel.replace(/^cover\s*:\s*/i, '').replace(/^\s*\[[^\]]+\]\s*/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `image_${i + 1}`;
+      let fileName = `ica/assets/${folder}/${baseName}.${res.ext}`, suffix = 2;
+      while (usedNames.has(fileName)) fileName = `ica/assets/${folder}/${baseName}_${suffix++}.${res.ext}`;
+      usedNames.add(fileName); imageFiles.push({ name: fileName, data: res.data });
+      icaAssets.push({
+        id: `asset_${stableImportHash(entry.url)}`, path: fileName, label: rawLabel || baseName,
+        category: category || (isCover ? 'Cover' : 'Lore'), assetType,
+        characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
+        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url
+      });
+      if (isCharacter || isIntimacy) {
+        const characterName = rawLabel
+          .replace(/^\s*\[[^\]]+\]\s*/, '')
+          .replace(/^(?:intimacy|intimate|character|characters|npc|npcs|person|people)\s*:\s*/i, '')
+          .trim();
+        if (characterName) aventuraPortraitAssets.push({
+          id: `asset_${stableImportHash(entry.url)}`,
+          characterName,
+          assetType,
+          mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`,
+          data: res.data
+        });
+      }
+    }
+    if (zipOutputMode === 'aventura') {
+      const aventuraData = buildAventuraStoryExport({
+        cardData: masterCardData,
+        portraitAssets: aventuraPortraitAssets,
+        sourceMeta
+      });
+      const filename = `${safeName}_Aventura_Story.avt`;
+      const avtBlob = new Blob([JSON.stringify(aventuraData)], { type: 'application/json;charset=utf-8' });
+      triggerDownload(avtBlob, filename);
+      const totalMb = (avtBlob.size / 1048576).toFixed(2);
+      statusEl.style.color = '#34d399';
+      statusEl.textContent =
+        `✅ Downloaded Aventura story: "${filename}" (${totalMb} MB)!\n` +
+        `• Character portraits embedded: ${aventuraData.characters.length}\n` +
+        `• Matching character lorebook entries: ${aventuraData.characters.filter(character => character.metadata?.lorebookEntryId).length}\n` +
+        `• Lorebook entries: ${aventuraData.lorebookEntries.length}\n` +
+        `${zipStopRequested ? 'Image capture stopped early; some portraits may be missing.' : 'Image capture completed.'}`;
+      return;
+    }
     const standardCardData = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
     const nifData = buildNexusMemoryV2Nif({ cardData: masterCardData });
     const worldInfo = toStandaloneWorldInfo(masterCardData.data.character_book);
@@ -2843,64 +2899,9 @@ zipBtn.addEventListener('click', async () => {
       { name: masterCardPngPath, data: masterCardPng },
       { name: masterCardJsonPath, data: new TextEncoder().encode(JSON.stringify(masterCardData, null, 2)) },
       { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nifData, null, 2)) },
-      { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) }
+      { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) },
+      ...imageFiles
     ];
-    const icaAssets = [], aventuraPortraitAssets = [], usedNames = new Set();
-    for (let i = 0; i < results.length; i++) {
-      const item = results[i]; if (!item) continue;
-      const { entry, res } = item, rawLabel = (entry.label || '').trim();
-      const labelCategory = (rawLabel.match(/^\s*\[([^\]]+)\]\s*/) || [])[1] || '';
-      const category = (labelCategory || String(entry.category || '')).replace(/^\[|\]$/g, '').trim();
-      const categoryKey = category.toLowerCase();
-      const isCover = /^cover\s*:/i.test(rawLabel);
-      const isIntimacy = /^(intimacy|intimate)$/i.test(categoryKey);
-      const isCharacter = /^(character|characters|npc|npcs|person|people|hero|heroine|villain|protagonist|antagonist|companion|party|cast|member|members|ally|allies)$/i.test(categoryKey);
-      const assetType = isCover ? 'scenario_cover' : (isIntimacy ? 'intimacy_portrait' : (isCharacter ? 'character_avatar' : 'lore_image'));
-      const folder = isCharacter || isIntimacy ? 'characters' : 'lore';
-      const baseName = rawLabel.replace(/^cover\s*:\s*/i, '').replace(/^\s*\[[^\]]+\]\s*/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `image_${i + 1}`;
-      let fileName = `ica/assets/${folder}/${baseName}.${res.ext}`, suffix = 2;
-      while (usedNames.has(fileName)) fileName = `ica/assets/${folder}/${baseName}_${suffix++}.${res.ext}`;
-      usedNames.add(fileName); zipFiles.push({ name: fileName, data: res.data });
-      icaAssets.push({
-        id: `asset_${stableImportHash(entry.url)}`, path: fileName, label: rawLabel || baseName,
-        category: category || (isCover ? 'Cover' : 'Lore'), assetType,
-        characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
-        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url
-      });
-      if (isCharacter || isIntimacy) {
-        const characterName = rawLabel
-          .replace(/^\\s*\\[[^\\]]+\\]\\s*/, '')
-          .replace(/^(?:intimacy|intimate|character|characters|npc|npcs|person|people)\\s*:\\s*/i, '')
-          .trim();
-        if (characterName) aventuraPortraitAssets.push({
-          id: `asset_${stableImportHash(entry.url)}`,
-          characterName,
-          assetType,
-          mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`,
-          data: res.data
-        });
-      }
-    }
-    const sourceMeta = loadedJson?.exportMeta || {};
-    if (zipOutputMode === 'aventura') {
-      const aventuraData = buildAventuraStoryExport({
-        cardData: masterCardData,
-        portraitAssets: aventuraPortraitAssets,
-        sourceMeta
-      });
-      const filename = `${safeName}_Aventura_Story.avt`;
-      const avtBlob = new Blob([JSON.stringify(aventuraData)], { type: 'application/json;charset=utf-8' });
-      triggerDownload(avtBlob, filename);
-      const totalMb = (avtBlob.size / 1048576).toFixed(2);
-      statusEl.style.color = '#34d399';
-      statusEl.textContent =
-        `✅ Downloaded Aventura story: "${filename}" (${totalMb} MB)!\\n` +
-        `• Character portraits embedded: ${aventuraData.characters.length}\\n` +
-        `• Matching character lorebook entries: ${aventuraData.characters.filter(character => character.metadata?.lorebookEntryId).length}\\n` +
-        `• Lorebook entries: ${aventuraData.lorebookEntries.length}\\n` +
-        `${zipStopRequested ? 'Image capture stopped early; some portraits may be missing.' : 'Image capture completed.'}`;
-      return;
-    }
     if (zipOutputMode === 'ica-only') {
       // Standalone ICA asset pack: intentionally excludes card, NIF, World Info,
       // Lorebook, scenario cover and lore illustrations. Only character-owned
