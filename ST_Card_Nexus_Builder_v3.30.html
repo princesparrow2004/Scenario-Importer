@@ -2699,9 +2699,10 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
   const pattern='(\\['+escapeRegex(fullName)+'\\]|\\['+escapeRegex(firstName)+'\\]|\\b'+escapeRegex(fullName)+'\\b|\\b'+escapeRegex(firstName)+'\\b)(?![^<]*>)';
-  const safeAsset=assetName.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const replacementMarkdown='![avatar]({{raw::'+assetName+'}})   const safeAsset=assetName.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const replacementHtml='<span class="risu-inline-avatar"><img src="{{raw::'+safeAsset+'}}" width="65" height="65" style="display:inline-block !important;width:65px !important;height:65px !important;object-fit:cover;vertical-align:middle;border-radius:8px;margin:0 6px 0 2px;">$&</span>';
-  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'g',ableFlag:false};
+  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'g',ableFlag:false};';
+  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementMarkdown,type:'editdisplay',flag:'g',ableFlag:false};
  });
  return scripts.sort((a,b)=>b.in.length-a.in.length);
 }
@@ -2717,10 +2718,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
  const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};
  const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));
- const inlineAvatarCss='.risu-inline-avatar, .risu-inline-avatar img, .chattext span img { display: inline-block !important; width: 65px !important; height: 65px !important; vertical-align: middle !important; margin: 0 6px 0 2px !important; border-radius: 8px !important; }';
- const existingCustomCss=typeof risuaiExtensions.customCSS==='string'?risuaiExtensions.customCSS:'';
- const customCSS=existingCustomCss.includes(inlineAvatarCss)?existingCustomCss:[existingCustomCss.trim(),inlineAvatarCss].filter(Boolean).join('\n');
- extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customCSS,customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
+ extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
