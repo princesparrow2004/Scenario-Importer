@@ -2302,13 +2302,33 @@ function buildNexusMemoryV2Nif({ cardData = null, includeSourcePayload = true } 
 }
 function buildIcaPackageManifest({ scenarioName, assets = [], files = {}, sourceMeta = {} } = {}) {
   return {
-    format: 'nexus-memory-ica-package', formatVersion: 2, kind: 'inline-character-assets',
+    format: 'nexus-memory-ica-package', formatVersion: 2, manifestVersion: 1, kind: 'inline-character-assets',
     generatedAt: new Date().toISOString(), generator: { name: 'Scenario Importer', version: '2.0.0' },
     scenario: { name: scenarioName || 'Imported Scenario', sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+    compatibility: { risuai: { characterCard: 'CCv3', charx: true, png: true, displayScripts: 'data.extensions.risuai.customScripts' }, sillytavern: { characterCard: 'V2', worldInfo: true }, aventura: { storyPackage: true } },
+    lorebook: { format: 'sillytavern-world-info', preservesKeys: true, preservesSecondaryKeys: true, preservesOrder: true, preservesEntryExtensions: true },
+    integrity: { algorithm: 'CRC-32/ISO-HDLC', verified: false },
     files: JSON.parse(JSON.stringify(files)), assets: assets.map(asset => JSON.parse(JSON.stringify(asset)))
   };
 }
-
+function validateIcaPackageFiles(files, assets = []) {
+  if (!Array.isArray(files)) throw new Error('ICA integrity check: package files must be an array.');
+  const paths = new Set(), inventory = [];
+  for (const file of files) {
+    if (!file || typeof file.name !== 'string' || !file.name || !(file.data instanceof Uint8Array)) throw new Error('ICA integrity check: invalid package file.');
+    if (paths.has(file.name)) throw new Error('ICA integrity check: duplicate package path: ' + file.name);
+    paths.add(file.name);
+    inventory.push({ path:file.name, byteLength:file.data.length, checksum:{algorithm:'CRC-32/ISO-HDLC',value:crc32(file.data).toString(16).padStart(8,'0')} });
+  }
+  for (const asset of assets) {
+    const file = files.find(item => item.name === asset.path);
+    if (!file) throw new Error('ICA integrity check: missing asset file: ' + asset.path);
+    if (Number.isFinite(asset.byteLength) && file.data.length !== asset.byteLength) throw new Error('ICA integrity check: size mismatch: ' + asset.path);
+    const checksum = crc32(file.data).toString(16).padStart(8,'0');
+    if (asset.checksum && asset.checksum.value !== checksum) throw new Error('ICA integrity check: checksum mismatch: ' + asset.path);
+  }
+  return { algorithm:'CRC-32/ISO-HDLC',verified:true,fileCount:inventory.length,assetCount:assets.length,files:inventory };
+}
 function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = false } = {}) {
   const apiMain = detectedApiMain || {};
   const name = nameInput.value.trim() || 'Imported Scenario';
@@ -2351,8 +2371,10 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
         enabled: e.isEnabled,
         position: e.position,
         case_sensitive: e.caseSensitive,
+        use_regex: Boolean(e.sourceData && (e.sourceData.use_regex ?? e.sourceData.useRegex)),
         priority: e.priority,
         extensions: {
+          source_entry: JSON.parse(JSON.stringify(e.sourceData || {})),
           position: e.position === 'after_char' ? 1 : 0,
           exclude_recursion: false,
           display_index: idx,
@@ -2458,39 +2480,20 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
 function toStandaloneWorldInfo(characterBook) {
   const entriesObj = {};
   (characterBook?.entries || []).forEach((e, i) => {
+    const source = e?.extensions?.source_entry && typeof e.extensions.source_entry === 'object' ? e.extensions.source_entry : {};
+    const pick = (camel, snake, fallback) => source[camel] ?? source[snake] ?? fallback;
     entriesObj[String(i)] = {
-      uid: i,
-      key: e.keys,
-      keysecondary: e.secondary_keys || [],
-      comment: e.comment || e.name || `Entry ${i + 1}`,
-      content: e.content,
-      constant: Boolean(e.constant),
-      vectorized: false,
-      selective: Boolean(e.selective),
-      selectiveLogic: 0,
-      addMemo: true,
-      order: e.insertion_order ?? 100,
-      position: e.position === 'after_char' ? 1 : 0,
-      disable: !e.enabled,
-      excludeRecursion: false,
-      preventRecursion: false,
-      delayUntilRecursion: false,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      group: '',
-      groupOverride: false,
-      groupWeight: 100,
-      scanDepth: null,
-      caseSensitive: e.case_sensitive ?? null,
-      matchWholeWords: null,
-      useGroupScoring: null,
-      automationId: '',
-      role: null,
-      sticky: 0,
-      cooldown: 0,
-      delay: 0,
-      displayIndex: i
+      uid:i,key:e.keys,keysecondary:e.secondary_keys||[],comment:e.comment||e.name||('Entry '+(i+1)),content:e.content,
+      constant:Boolean(e.constant),vectorized:Boolean(pick('vectorized','vectorized',false)),selective:Boolean(e.selective),
+      selectiveLogic:pick('selectiveLogic','selective_logic',0),addMemo:pick('addMemo','add_memo',true),order:e.insertion_order??100,
+      position:e.position==='after_char'?1:0,disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
+      preventRecursion:pick('preventRecursion','prevent_recursion',false),delayUntilRecursion:pick('delayUntilRecursion','delay_until_recursion',false),
+      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:pick('depth','depth',4),
+      group:pick('group','group',''),groupOverride:pick('groupOverride','group_override',false),groupWeight:pick('groupWeight','group_weight',100),
+      scanDepth:pick('scanDepth','scan_depth',null),caseSensitive:e.case_sensitive??pick('caseSensitive','case_sensitive',null),
+      matchWholeWords:pick('matchWholeWords','match_whole_words',null),useGroupScoring:pick('useGroupScoring','use_group_scoring',null),
+      automationId:pick('automationId','automation_id',''),role:pick('role','role',null),sticky:pick('sticky','sticky',0),
+      cooldown:pick('cooldown','cooldown',0),delay:pick('delay','delay',0),displayIndex:pick('displayIndex','display_index',i)
     };
   });
   return { entries: entriesObj };
@@ -2668,58 +2671,31 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
 }
 
 
-const RISU_COMMON_FIRST_NAMES = new Set((
- 'a an the and or but if then else when while of to in on at by for from with as is are was were be been being do does did '+
- 'he she it they them his her its we you your my our their this that these those who what which where why how '+
- 'mr mrs ms miss dr sir madam lord lady king queen prince princess captain master doctor professor may will can hope rose grace faith joy mark bill chase hunter summer autumn dawn angel sky river stone winter spring brook reed cliff forest amber ruby jade '+
- 'john jane james mary william david michael robert richard thomas charles george paul mark donald steven '+
- 'andrew joshua kenneth kevin brian edward ronald anthony jason jeffrey ryan jacob gary nicholas eric jonathan '+
- 'amy sarah emily samantha jessica ashley amanda melissa deborah laura rebecca michelle kimberly lisa'
-).split(/\s+/));
 function buildRisuAICustomScripts(capturedAssets, assetNames) {
- const candidates = [], seenNames = new Set(), firstNameCounts = new Map();
+ const candidates = [], seen = new Set();
  for (let i = 0; i < capturedAssets.length; i++) {
-  const item = capturedAssets[i], entry = item?.entry || {};
-  const category = String(entry.category || (String(entry.label || '').match(/^\s*\[([^\]]+)\]/)?.[1] || '')).trim().toLowerCase();
+  const item = capturedAssets[i], entry = item && item.entry || {};
+  const category = String(entry.category || (String(entry.label || '').match(/^\s*\[([^\]]+)\]/) || [])[1] || '').trim().toLowerCase();
   if (!/^(characters?|npcs?|persons?|people)$/.test(category)) continue;
   const rawLabel = String(entry.label || '').trim();
   const fullName = rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').replace(/^.*?:\s*/, '').trim();
-  if (!fullName || /^(cover|scenario cover|lore image|page image)$/i.test(fullName)) continue;
   const assetName = String(assetNames[i] || '').trim();
-  if (!assetName) continue;
-  const normalized = fullName.toLocaleLowerCase();
-  if (seenNames.has(normalized)) continue;
-  seenNames.add(normalized);
-  const firstName = fullName.split(/\s+/)[0];
-  candidates.push({ fullName, firstName, assetName });
-  firstNameCounts.set(firstName.toLocaleLowerCase(), (firstNameCounts.get(firstName.toLocaleLowerCase()) || 0) + 1);
+  if (!fullName || !assetName || /^(cover|scenario cover|lore image|page image)$/i.test(fullName)) continue;
+  const key = fullName.toLocaleLowerCase();
+  if (seen.has(key)) continue;
+  seen.add(key);
+  candidates.push({ fullName, firstName: fullName.split(/\s+/)[0], assetName });
  }
- const scripts = [];
- for (const candidate of candidates) {
-  const { fullName, firstName, assetName } = candidate;
-  const escapeRegex = value => value.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
-  const safeFullName = escapeRegex(fullName);
-  const firstIsSafe = firstName.length >= 3 && !RISU_COMMON_FIRST_NAMES.has(firstName.toLowerCase())
-   && firstNameCounts.get(firstName.toLowerCase()) === 1;
-  // Ambiguous first names are intentionally omitted: otherwise two portraits would
-  // compete for the same token. Single-token names also must not match the start
-  // of a longer full name belonging to another character.
-  const fullAlternative = '\\b' + safeFullName + '\\b' + (fullName.split(/\s+/).length === 1 ? '(?!\\s+\\w)' : '');
-  const alternatives = firstIsSafe
-   ? fullAlternative + '|\\b' + escapeRegex(firstName) + '\\b'
-   : fullAlternative + '|\\[' + escapeRegex(firstName) + '\\]';
+ const meta = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\']);
+ const escapeRegex = value => Array.from(value, ch => meta.has(ch) ? '\\' + ch : ch).join('');
+ const scripts = candidates.map(({ fullName, firstName, assetName }) => {
+  const alternatives = '\\b' + escapeRegex(fullName) + '\\b|\\b' + escapeRegex(firstName) + '\\b';
   const pattern = '(?<!<)(?<!>)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
-  const escapedAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  scripts.push({
-   findRegex: '/' + pattern + '/g',
-   replaceString: '<img src="{{raw::' + escapedAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1',
-   type: 'editdisplay',
-   flag: 'g'
-  });
- }
- return scripts.sort((a, b) => b.findRegex.length - a.findRegex.length);
+  const safeAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return { findRegex: '/' + pattern + '/g', replaceString: '<img src="{{raw::' + safeAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1', type: 'editdisplay', flag: 'g' };
+ });
+ return scripts.sort((a,b) => b.findRegex.length - a.findRegex.length);
 }
-
 function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
  const entries=Array.isArray(book.entries)?book.entries.map((e,i)=>({
@@ -2730,7 +2706,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
   comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
  })): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
- extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:'',customScripts:JSON.parse(JSON.stringify(customScripts))};
+ extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:'',customScripts:JSON.parse(JSON.stringify(customScripts)),customScriptsFormat:'full-name-or-first-name-v1'};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
@@ -2768,7 +2744,7 @@ function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
   scriptAssetNames[i]=unique;
   files.push({name:path,data:res.data});
   files.push({name:`x_meta/${unique}.json`,data:new TextEncoder().encode(JSON.stringify({type:ext.toUpperCase()},null,2))});
-  manifestAssets.push({path,type:'x-risu-asset',name:unique,ext,label:rawLabel});
+  manifestAssets.push({path,type:'x-risu-asset',name:unique,ext,label:rawLabel,byteLength:res.data.length,checksum:{algorithm:'CRC-32/ISO-HDLC',value:crc32(res.data).toString(16).padStart(8,'0')}});
  }
  const customScripts=buildRisuAICustomScripts(capturedAssets,scriptAssetNames);
  const card=buildRisuAICharacterCardV3(cardV2,assets,customScripts),book=card.data.character_book;
@@ -3000,7 +2976,10 @@ zipBtn.addEventListener('click', async () => {
         id: `asset_${stableImportHash(entry.url)}`, path: fileName, label: rawLabel || baseName,
         category: category || (isCover ? 'Cover' : 'Lore'), assetType,
         characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
-        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url
+        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url,
+        byteLength: res.data.length,
+        checksum: { algorithm: 'CRC-32/ISO-HDLC', value: crc32(res.data).toString(16).padStart(8, '0') },
+        sourceLabel: rawLabel, sourceCategory: category || null
       });
       if (isCharacter || isIntimacy) {
         const characterName = rawLabel
@@ -3126,7 +3105,8 @@ zipBtn.addEventListener('click', async () => {
       ],
       icaManifest: icaManifestPath, imageCount: icaAssets.length, captureStoppedEarly: zipStopRequested
     };
-    zipFiles.push({ name: icaManifestPath, data: new TextEncoder().encode(JSON.stringify(icaManifest, null, 2)) });
+    icaManifest.integrity = validateIcaPackageFiles(zipFiles, icaAssets);
+     zipFiles.push({ name: icaManifestPath, data: new TextEncoder().encode(JSON.stringify(icaManifest, null, 2)) });
     zipFiles.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(packageManifest, null, 2)) });
     zipFiles.push({ name: 'README.txt', data: new TextEncoder().encode(
       'Scenario Importer v2 package\n\nContains a SillyTavern V2 PNG card, V2 card JSON, Nexus Memory v2 NIF JSON, standalone World Info JSON, and the ICA image asset manifest/assets.\n' +
