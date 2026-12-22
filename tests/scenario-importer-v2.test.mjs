@@ -527,7 +527,7 @@ test('RisuAI CharX and PNG exports use complete customscript schema and initiali
  assert.equal(rule.out,'<span class="risu-inline-avatar"><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block !important;width:65px !important;height:65px !important;object-fit:cover;vertical-align:middle;border-radius:8px;margin:0 6px 0 2px;">$&</span>');
  }
  const existing=api.buildRisuCard({name:'Existing CSS',data:{name:'Existing CSS',extensions:{risuai:{customCSS:'.existing-rule { color: red; }'}}}},[]);
- assert.ok(existing.data.extensions.risuai.customCSS.startsWith('.existing-rule { color: red; }\\n'));
+ assert.ok(existing.data.extensions.risuai.customCSS.startsWith('.existing-rule { color: red; }\n'));
  assert.ok(existing.data.extensions.risuai.customCSS.includes('.risu-inline-avatar, .risu-inline-avatar img, .chattext span img'));
  const empty=api.buildRisuCard({name:'Empty',data:{name:'Empty',extensions:{risuai:{}}}},[]);
  assert.deepEqual(Array.from(empty.data.extensions.risuai.customScripts),[]);assert.deepEqual(Array.from(empty.data.extensions.risuai.triggerscript),[]);
