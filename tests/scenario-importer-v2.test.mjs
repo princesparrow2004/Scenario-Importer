@@ -390,7 +390,7 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.equal('Hohenau'.match(regex),null);
   assert.equal('von'.match(regex),null);
   const rendered='Adrian von Hohenau'.replace(regex,adrian.replaceString);
-  assert.equal((rendered.match(/<img\\b/g)||[]).length,1);
+  assert.equal((rendered.match(/<img\b/g)||[]).length,1);
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
   assert.equal('<img src="portrait">Adrian'.match(regex),null);
   assert.equal('[Al]'.match(new RegExp(scripts.find(s=>s.findRegex.includes('\\[Al\\]')).findRegex.slice(1,-2)))?.[0],'[Al]');
