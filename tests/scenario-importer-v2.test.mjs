@@ -368,6 +368,15 @@ test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantic
  assert.equal(lore.extensions.custom,'kept');assert.equal(card.data.extensions.custom_extension.preserved,true);
  assert.equal(card.data.first_mes,'Hello');assert.equal(card.data.assets[0].uri,'ccdefault:');
 });
+test('RisuAI CharX downloads use octet-stream MIME and preserve the .charx extension', () => {
+  const handler = script.slice(script.indexOf("risuCharxBtn.addEventListener('click'"), script.indexOf("risuPngBtn.addEventListener('click'"));
+  assert.match(handler, /new Blob\(\[blob\],\s*\{\s*type:\s*'application\/octet-stream'\s*\}\)/);
+  assert.match(handler, /const safeName=\`\$\{risuSafeAssetName\(cardV2\.name,'Imported_Scenario'\)\}_RisuAI\`/);
+  assert.match(handler, /filename=\`\$\{safeName\}\.charx\`/);
+  assert.match(handler, /triggerDownload\(charxBlob,filename\)/);
+  assert.match(script, /a\.download\s*=\s*filename/);
+});
+
 test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and captured ICA assets',()=>{
  const api=createHarness(),source={name:'CharX Test',data:{name:'CharX Test',first_mes:'Start',character_book:{entries:[{name:'Entry',keys:['key'],content:'Lore',enabled:true}]}}};
  const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
