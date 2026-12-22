@@ -355,6 +355,39 @@ test('Aventura portrait selection prefers the default avatar over intimacy alter
   assert.equal(avt.characters[0].portrait, 'data:image/webp;base64,AQ==');
 });
 
+test('Aventura marks global rules, headers, scenario and other static categories as always injected', () => {
+  const api = createHarness();
+  const staticCategories = [
+    'Rule', 'Rules', 'System', 'Mechanics', 'Guidelines', 'World Rule',
+    'Header', 'Format', 'Formatting', 'Scenario', 'Plot', 'Premise',
+    'Setting', 'World Setting', 'Author Note', 'Post-History Instructions'
+  ];
+  const scenario = {
+    exportMeta: { site: 'FixtureSite' },
+    fullLoreAndCharacters: [
+      ...staticCategories.map((category, index) => ({
+        id: `static-${index}`, name: `${category} Context`, category,
+        content: `Always available ${category.toLowerCase()} context.`,
+        keys: [`trigger-${index}`], enabled: true, constant: false
+      })),
+      { id: 'dynamic-location', name: 'North Gate', category: 'location',
+        content: 'A location-specific entry.', keys: ['North Gate'], enabled: true, constant: false },
+      { id: 'disabled-rule', name: 'Disabled Rule', category: 'rule',
+        content: 'Explicitly disabled source entry.', keys: ['disabled'], enabled: false, constant: false }
+    ]
+  };
+  api.setup(scenario);
+  const card = api.buildCard({ includeLorebook: true });
+  const avt = api.buildAventura({ cardData: card });
+  for (const category of staticCategories) {
+    const entry = avt.lorebookEntries.find(item => item.name === `${category} Context`);
+    assert.ok(entry, `Aventura includes ${category}`);
+    assert.equal(entry.injection.mode, 'always', `${category} is always injected`);
+  }
+  assert.equal(avt.lorebookEntries.find(item => item.name === 'North Gate').injection.mode, 'keyword');
+  assert.equal(avt.lorebookEntries.find(item => item.name === 'Disabled Rule').injection.mode, 'never');
+});
+
 test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantics',()=>{
  const api=createHarness(),source={name:'Risu Test',data:{name:'Risu Test',description:'Description',personality:'Personality',scenario:'Scenario',
  first_mes:'Hello',mes_example:'Example',creator_notes:'Notes',system_prompt:'System',post_history_instructions:'Post history',
