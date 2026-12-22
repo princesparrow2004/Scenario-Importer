@@ -449,7 +449,7 @@ test('RisuAI display regex matches accented and decomposed Latin names without p
  for (const item of cases) {
   const scripts = api.buildRisuScripts(
    [{ entry: { label: '[Character] ' + item.name, category: 'Character' }, res: { data: new Uint8Array([1]) } }],
-   [item.name.replace(/\\s+/g, '_')]
+   [item.name.replace(/\s+/g, '_')]
   );
   assert.equal(scripts.length, 1, item.name + ' creates one display script');
   const findRegex = scripts[0].findRegex;
