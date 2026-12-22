@@ -368,8 +368,8 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'webp'}},
   {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
   {entry:{label:'[Location] Hohenau',category:'Location'},res:{data:new Uint8Array([3]),ext:'png'}},
-  {entry:{label:'[Character] Al',category:'Character'},res:{data:new Uint8Array([4]),ext:'png'}},
-  {entry:{label:'[Character] The',category:'Character'},res:{data:new Uint8Array([5]),ext:'png'}}
+  {entry:{label:'[Character] Al Smith',category:'Character'},res:{data:new Uint8Array([4]),ext:'png'}},
+  {entry:{label:'[Character] The Warden',category:'Character'},res:{data:new Uint8Array([5]),ext:'png'}}
  ];
  const charx=api.buildRisuCharXFiles(source,cover,captured);
  const charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
