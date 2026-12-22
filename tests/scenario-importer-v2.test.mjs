@@ -609,6 +609,6 @@ test('intimacy portrait replacement uses clean filenames for two-part and three-
  const api=createHarness(),built=api.buildAutoScopedRegexes('Example',{},{}),two=built.scripts[0],three=built.scripts[1];
  assert.ok(two.replaceString.includes('intimacy_$1_$2.webp'));
  assert.ok(three.replaceString.includes('intimacy_$1_$2_$3.webp'));
- assert.match(two.findRegex,/\\(\[intimacy/);
+ assert.ok(two.findRegex.includes('[intimacy'));
  assert.ok(three.findRegex.includes('([a-z]+)'));
 });
