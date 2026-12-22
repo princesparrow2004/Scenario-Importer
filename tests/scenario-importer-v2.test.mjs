@@ -59,7 +59,9 @@ function createHarness() {
       },
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
-      buildIcaManifest: buildIcaPackageManifest
+      buildIcaManifest: buildIcaPackageManifest,
+      buildAventura(options) { return buildAventuraStoryExport(options || {}); },
+      bytesToBase64: aventuraBytesToBase64
     };
   `;
   new Script(script + exposed).runInNewContext(context);
@@ -250,4 +252,72 @@ test('ICA-only ZIP is a standalone portrait pack and leaves the complete scenari
   assert.ok(script.includes('Lore images, covers, cards, NIF and World Info: excluded'));
   assert.ok(script.includes('const zipBlob = buildStoredZip(zipFiles)'));
   assert.ok(script.includes('_ICA_Scenario_Package_v2.zip'));
+});
+
+test('Aventura .avt export embeds ICA portraits and links them to native character lorebook entries', () => {
+  const api = createHarness();
+  const scenario = {
+    exportMeta: { site: 'FixtureSite', url: 'https://fixture.invalid/scenario/avt' },
+    fullLoreAndCharacters: [
+      { id: 'mira', name: 'Mira', category: 'character', content: 'Mira guards the northern archive.', keys: ['Mira'], enabled: true },
+      { id: 'gate', name: 'North Gate', category: 'location', content: 'The city entrance.', keys: ['North Gate'], enabled: true }
+    ]
+  };
+  api.setup(scenario);
+  api.setCardFields({ description: 'Scenario description.', firstMes: 'Welcome to the adventure.' });
+  const card = api.buildCard({ includeLorebook: true });
+  const avt = api.buildAventura({
+    cardData: card,
+    sourceMeta: scenario.exportMeta,
+    portraitAssets: [{
+      id: 'asset-mira', characterName: 'Mira', assetType: 'character_avatar',
+      mimeType: 'image/webp', data: new Uint8Array([1, 2, 3, 4])
+    }]
+  });
+  assert.equal(avt.version, '1.12.0');
+  assert.equal(avt.story.title, 'Test Scenario');
+  assert.equal(avt.entries.length, 1);
+  assert.equal(avt.entries[0].content, 'Welcome to the adventure.');
+  assert.equal(avt.characters.length, 1);
+  assert.equal(avt.characters[0].portrait, 'data:image/webp;base64,AQIDBA==');
+  const miraEntry = avt.lorebookEntries.find(entry => entry.name === 'Mira');
+  assert.ok(miraEntry);
+  assert.equal(miraEntry.type, 'character');
+  assert.equal(avt.characters[0].metadata.lorebookEntryId, miraEntry.id);
+  assert.ok(avt.lorebookEntries.some(entry => entry.name === 'North Gate' && entry.type === 'location'));
+  assert.ok(Array.isArray(avt.embeddedImages));
+});
+
+test('Aventura .avt export includes 70+ uniquely matched character portraits', () => {
+  const api = createHarness();
+  api.setup({ exportMeta: { site: 'FixtureSite' }, fullLoreAndCharacters: [] });
+  const card = api.buildCard({ includeLorebook: true });
+  const portraits = Array.from({ length: 72 }, (_, i) => ({
+    id: `asset-${i}`, characterName: `Character ${i + 1}`,
+    assetType: 'character_avatar', mimeType: 'image/webp',
+    data: new Uint8Array([i & 255, 2, 3])
+  }));
+  const avt = api.buildAventura({ cardData: card, portraitAssets: portraits });
+  assert.equal(avt.characters.length, 72);
+  assert.equal(avt.lorebookEntries.filter(entry => entry.type === 'character').length, 72);
+  for (const character of avt.characters) {
+    const linked = avt.lorebookEntries.find(entry => entry.id === character.metadata.lorebookEntryId);
+    assert.equal(linked.name, character.name);
+    assert.ok(character.portrait.startsWith('data:image/webp;base64,'));
+  }
+});
+
+test('Aventura portrait selection prefers the default avatar over intimacy alternates', () => {
+  const api = createHarness();
+  api.setup({ exportMeta: { site: 'FixtureSite' }, fullLoreAndCharacters: [] });
+  const card = api.buildCard({ includeLorebook: true });
+  const avt = api.buildAventura({
+    cardData: card,
+    portraitAssets: [
+      { characterName: 'Mira', assetType: 'intimacy_portrait', mimeType: 'image/jpeg', data: new Uint8Array([9]) },
+      { characterName: 'Mira', assetType: 'character_avatar', mimeType: 'image/webp', data: new Uint8Array([1]) }
+    ]
+  });
+  assert.equal(avt.characters.length, 1);
+  assert.equal(avt.characters[0].portrait, 'data:image/webp;base64,AQ==');
 });
