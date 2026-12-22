@@ -37,3 +37,9 @@ Canonical records use deterministic IDs for repeatable imports. Explicit source 
 - `scenario/*_WorldInfo.json`: standalone World Info.
 
 The ICA manifest maps every captured image to a package-relative path, category, asset type, MIME type, label, and source URL. Standard card files omit the embedded Lorebook; Master card files and the NIF retain it. Missing/unavailable images are reported as skipped; the rest of the package is still generated.
+
+## ICA portability and integrity metadata
+
+The ICA manifest records optional compatibility hints for RisuAI CCv3/CharX/PNG, SillyTavern V2/World Info, and Aventura story packages. Captured assets include their package path, source label/category, MIME type, byte length, and CRC-32/ISO-HDLC checksum. The package integrity inventory records file sizes and checksums and rejects duplicate paths, missing assets, truncation, and checksum mismatches before export. CRC-32 detects accidental corruption; it is not a cryptographic authenticity guarantee.
+
+Lorebook entries retain their source entry object in a namespaced extension while mapping known fields into SillyTavern World Info fields. RisuAI custom display scripts are optional metadata at `data.extensions.risuai.customScripts`; each character gets one combined Full Name / First Name rule, with no surname-only alternative.
