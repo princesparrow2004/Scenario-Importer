@@ -2703,10 +2703,10 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
  const entries=Array.isArray(book.entries)?book.entries.filter(e=>e&&e.enabled!==false).map((e,i)=>{
   const name=String(e.name||e.comment||('Lore '+(i+1))),comment=String(e.comment||e.name||('Lore '+(i+1)));
-  const category=(comment.match(/^\\s*\\[([^\\]]+)\\]/)||[])[1]||'';
+  const category=(comment.match(/^\s*\[([^\]]+)\]/)||[])[1]||'';
   const sourceExtensions=e.extensions&&typeof e.extensions==='object'?JSON.parse(JSON.stringify(e.extensions)):{};
   const sourceEntry=sourceExtensions.source_entry&&typeof sourceExtensions.source_entry==='object'?sourceExtensions.source_entry:{};
-  const sourceDepth=sourceEntry.depth??(sourceEntry.extensions&&sourceEntry.extensions.depth)??sourceExtensions.depth;
+  const sourceDepth=sourceEntry.depth??(sourceEntry.extensions&&sourceEntry.extensions.depth);
   const hasDepth=sourceDepth!==undefined&&sourceDepth!==null&&Number.isFinite(Number(sourceDepth));
   const isRuleEntry=e.constant===true||/^(rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header)/i.test(category);
   const extensions={...sourceExtensions};
