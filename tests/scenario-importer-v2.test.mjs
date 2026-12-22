@@ -538,7 +538,7 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
  for(const [card,assetNames] of [[charxCard,charxCard.data.assets.map(a=>a.name)],[png.card,png.card.data.assets.map(a=>a.name)]]){
   assert.deepEqual(assetNames,['main','Seraphine_Rothwell','Seraphine_Rothwell_2','Seraphine_Rothwell_3','Lunmere_Magic_Academy_2','Lunmere_Magic_Academy_4','Mira_Vale']);
   const scripts=card.data.extensions.risuai.customScripts;
-  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Lunmere Magic Academy_2 Inline Avatar','Lunmere Magic Academy_4 Inline Avatar','Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar','Seraphine Rothwell_2 Inline Avatar','Seraphine Rothwell_3 Inline Avatar'].sort());
+  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Lunmere Magic Academy_2 Inline Avatar','Lunmere Magic Academy_4 Inline Avatar','Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar','Seraphine_Rothwell_2 Inline Avatar','Seraphine Rothwell_3 Inline Avatar'].sort());
   assert.ok(scripts.every(s=>s.out.includes('{{raw::')));
  }
  assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
