@@ -43,6 +43,12 @@ function createHarness() {
         mesExampleInput.value = ''; systemPromptInput.value = ''; postHistoryInput.value = '';
         personaSheetInput.value = persona || ''; creatorNotesInput.value = ''; embedAutoAvatarRegexChk.checked = false;
       },
+      loadScenario(scenario) {
+        loadedJson = scenario; loadedChatJson = null; loadedFileName = 'Harness_Scenario';
+        nameInput.value = scenario.exportMeta?.title || 'Harness Scenario';
+        updateCombinedPreview();
+      },
+      isDisabled(id) { return document.getElementById(id).disabled; },
       buildNif(options) { return buildNexusMemoryV2Nif(options || {}); },
       buildCard(options) { return buildStV2CardData(options || {}); },
       populateEditorFields(name) { populateEditorFields(name); },
@@ -85,6 +91,23 @@ test('application script parses and legacy memory output is absent', () => {
   assert.ok(html.includes('id="aventuraBtn"'));
   assert.ok(script.includes("zipOutputMode = 'aventura'"));
   assert.ok(script.includes("version: '1.12.0'"));
+});
+
+
+test('loading a scenario enables every export button, including the ICA-only ZIP button', () => {
+  const api = createHarness();
+  const scenario = {
+    exportMeta: { title: 'Harness Scenario', site: 'FixtureSite', url: 'https://fixture.invalid/scenario/1' },
+    scenarioRoot: { title: 'Harness Scenario', description: 'A minimal scenario loaded through the application harness.' },
+    fullLoreAndCharacters: []
+  };
+  api.loadScenario(scenario);
+  for (const id of [
+    'convertBtn', 'jsonCardBtn', 'masterPngBtn', 'masterJsonBtn',
+    'nexusBtn', 'zipBtn', 'aventuraBtn', 'risuCharxBtn', 'risuPngBtn', 'icaOnlyZipBtn'
+  ]) {
+    assert.equal(api.isDisabled(id), false, `${id} is enabled after a scenario loads`);
+  }
 });
 
 test('ZIP image capture processes entries in batches of 20 with bounded concurrency', () => {

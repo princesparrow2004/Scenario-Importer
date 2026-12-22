@@ -1345,7 +1345,7 @@ function updateCombinedPreview() {
   const recordCount = nifData.document.records.length;
   const recordsByType = nifData.document.records.reduce((counts, record) => { counts[record.type] = (counts[record.type] || 0) + 1; return counts; }, {});
   const recordSummary = Object.entries(recordsByType).map(([type, count]) => `${type}: ${count}`).join(' | ') || 'No canonical records';
-  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false; aventuraBtn.disabled = false; risuCharxBtn.disabled = false; risuPngBtn.disabled = false;
+  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false; aventuraBtn.disabled = false; risuCharxBtn.disabled = false; risuPngBtn.disabled = false; icaOnlyZipBtn.disabled = false;
   if (!zipRunning) zipBtn.disabled = false;
   lorebookBtn.disabled = Object.keys(previewCard.data.character_book?.entries || {}).length === 0;
   statusEl.style.color = '#60a5fa';
@@ -2930,7 +2930,7 @@ zipBtn.addEventListener('click', async () => {
   if (zipRunning) { zipStopRequested = true; zipBtn.disabled = true; zipBtn.textContent = '⏳ Stopping & Saving ICA Package...'; return; }
   if (!loadedJson) return;
   corsFailCount.clear(); zipRunning = true; zipStopRequested = false;
-  convertBtn.disabled = true; nexusBtn.disabled = true; aventuraBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
+  convertBtn.disabled = true; nexusBtn.disabled = true; aventuraBtn.disabled = true; icaOnlyZipBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
   const entriesSnapshot = [...detectedImageEntries];
   try {
     const results = new Array(entriesSnapshot.length);
@@ -3139,7 +3139,7 @@ zipBtn.addEventListener('click', async () => {
 });
 
 risuCharxBtn.addEventListener('click',async()=>{
- if(!loadedJson||risuCharxBtn.disabled)return;risuCharxBtn.disabled=true;risuPngBtn.disabled=true;
+ if(!loadedJson||risuCharxBtn.disabled)return;risuCharxBtn.disabled=true;risuPngBtn.disabled=true;icaOnlyZipBtn.disabled=true;
  const original=risuCharxBtn.textContent;risuCharxBtn.textContent='⏳ Building RisuAI CharX package...';
  try{
   const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
@@ -3149,10 +3149,10 @@ risuCharxBtn.addEventListener('click',async()=>{
   triggerDownload(blob,filename);statusEl.style.color='#34d399';
   statusEl.textContent=`✅ Downloaded RisuAI CharX: ${filename}\n• Character Card V3: included\n• Lorebook entries: ${built.loreCount} embedded in card.json\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}\n• Total assets: ${built.assetCount}`;
  }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI CharX: '+err.message;}
- finally{risuCharxBtn.disabled=!loadedJson;risuPngBtn.disabled=!loadedJson;risuCharxBtn.textContent=original;}
+ finally{risuCharxBtn.disabled=!loadedJson;risuPngBtn.disabled=!loadedJson;icaOnlyZipBtn.disabled=!loadedJson;risuCharxBtn.textContent=original;}
 });
 risuPngBtn.addEventListener('click',async()=>{
- if(!loadedJson||risuPngBtn.disabled)return;risuPngBtn.disabled=true;risuCharxBtn.disabled=true;
+ if(!loadedJson||risuPngBtn.disabled)return;risuPngBtn.disabled=true;risuCharxBtn.disabled=true;icaOnlyZipBtn.disabled=true;
  const original=risuPngBtn.textContent;risuPngBtn.textContent='⏳ Building RisuAI CCv3 PNG...';
  try{
   const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
@@ -3162,7 +3162,7 @@ risuPngBtn.addEventListener('click',async()=>{
   triggerDownload(new Blob([built.bytes],{type:'image/png'}),filename);statusEl.style.color='#34d399';
   statusEl.textContent=`✅ Downloaded RisuAI CCv3 PNG: ${filename}\n• Lorebook entries: ${built.card.data.character_book.entries.length}\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}`;
  }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI PNG: '+err.message;}
- finally{risuPngBtn.disabled=!loadedJson;risuCharxBtn.disabled=!loadedJson;risuPngBtn.textContent=original;}
+ finally{risuPngBtn.disabled=!loadedJson;risuCharxBtn.disabled=!loadedJson;icaOnlyZipBtn.disabled=!loadedJson;risuPngBtn.textContent=original;}
 });
 </script>
 </body>
