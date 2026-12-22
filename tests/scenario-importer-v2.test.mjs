@@ -60,6 +60,8 @@ function createHarness() {
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest,
+      validateIcaFiles: validateIcaPackageFiles,
+      buildRisuScripts: buildRisuAICustomScripts,
       buildAventura(options) { return buildAventuraStoryExport(options || {}); },
       buildRisuCard(card, assets) { return buildRisuAICharacterCardV3(card, assets); },
       buildRisuCharXFiles(card, cover, assets) { return buildRisuAICharXFiles(card, cover, assets); },
@@ -395,5 +397,37 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.equal('<img src="portrait">Adrian'.match(regex),null);
   assert.equal('[Al]'.match(new RegExp(scripts.find(s=>s.findRegex.includes('\\[Al\\]')).findRegex.slice(1,-2)))?.[0],'[Al]');
   assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
+ }
+});
+
+test('ICA manifest declares compatibility hints and verifies asset integrity',()=>{
+ const api=createHarness(),bytes=new Uint8Array([1,2,3,4]),path='ica/assets/characters/Mira.webp';
+ const valid=api.validateIcaFiles([{name:path,data:bytes}],[{path,byteLength:4}]);
+ assert.equal(valid.verified,true);assert.equal(valid.assetCount,1);
+ const manifest=api.buildIcaManifest({scenarioName:'Test',assets:[{id:'asset_1',path,byteLength:4}]});
+ assert.equal(manifest.manifestVersion,1);assert.equal(manifest.compatibility.risuai.characterCard,'CCv3');
+ assert.equal(manifest.compatibility.risuai.displayScripts,'data.extensions.risuai.customScripts');
+ assert.equal(manifest.lorebook.preservesSecondaryKeys,true);
+});
+test('ICA integrity validation rejects duplicate, missing, truncated and corrupted assets',()=>{
+ const api=createHarness(),bytes=new Uint8Array([1,2,3,4]),path='ica/assets/Mira.webp';
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:bytes},{name:path,data:bytes}],[]),/duplicate package path/i);
+ assert.throws(()=>api.validateIcaFiles([], [{path,byteLength:4}]),/missing asset/i);
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:new Uint8Array([1,2])}],[{path,byteLength:4}]),/size mismatch/i);
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:bytes}],[{path,checksum:{algorithm:'CRC-32/ISO-HDLC',value:'00000000'}}]),/checksum mismatch/i);
+});
+test('RisuAI display rules use one combined Full Name and First Name regex per character',()=>{
+ const api=createHarness(),captured=[
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1])}},
+  {entry:{label:'[Character] Mary Jane Watson',category:'Character'},res:{data:new Uint8Array([2])}}
+ ];
+ const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
+ assert.equal(scripts.length,2);
+ for(const script of scripts){
+  assert.equal((script.findRegex.match(/\|/g)||[]).length,1);
+  const regex=new RegExp(script.findRegex.slice(1,-2));
+  const first=script.findRegex.includes('Adrian')?'Adrian':'Mary';
+  const surname=script.findRegex.includes('Adrian')?'Hohenau':'Watson';
+  assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
  }
 });
