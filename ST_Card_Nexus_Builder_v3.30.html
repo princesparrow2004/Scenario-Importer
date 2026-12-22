@@ -3073,6 +3073,7 @@ zipBtn.addEventListener('click', async () => {
           'Nexus Memory ICA-only asset package\\n\\nContains only character default portraits and intimacy/alternate portraits listed in ica/manifest.json. It does not contain scenario cards, lorebooks, NIF memory data, World Info, scenario covers, or lore illustrations. Import this ZIP from the standalone ICA extension.\\n'
         ) }
       ];
+      validateIcaPackageFiles(icaOnlyFiles, portraitAssets);
       const icaOnlyBlob = buildStoredZip(icaOnlyFiles);
       const icaOnlyMb = (icaOnlyBlob.size / 1048576).toFixed(2);
       const icaOnlyFilename = `${safeName}_ICA_Only_v1.zip`;
