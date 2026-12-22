@@ -76,6 +76,9 @@ test('application script parses and legacy memory output is absent', () => {
   assert.ok(script.includes("format: 'nexus-interchange'"));
   assert.ok(script.includes('ica/manifest.json'));
   assert.ok(script.includes('Download Complete ICA Package'));
+  assert.ok(html.includes('id="aventuraBtn"'));
+  assert.ok(script.includes("zipOutputMode = 'aventura'"));
+  assert.ok(script.includes("version: '1.12.0'"));
 });
 
 test('ZIP image capture processes entries in batches of 20 with bounded concurrency', () => {
