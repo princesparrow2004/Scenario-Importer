@@ -391,7 +391,7 @@ test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and capt
 test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded assets',()=>{
  const api=createHarness(),source={name:'PNG Test',data:{name:'PNG Test',character_book:{entries:[]}}};
  const png=new Uint8Array(45);png.set([137,80,78,71,13,10,26,10],0);new DataView(png.buffer).setUint32(8,13,false);png.set([73,72,68,82],12);png.set([73,69,78,68],37);
- const built=api.buildRisuPngCard(source,png,[{entry:{label:'[Character] Portrait',category:'Character'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
+ const built=api.buildRisuPngCard(source,png,[{entry:{label:'[Character] Mira Vale',category:'Character'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
  const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(built.bytes.length>png.length);assert.equal(built.assetCount,2);
  assert.equal(built.card.data.assets[1].uri,'__asset:1');
 });
