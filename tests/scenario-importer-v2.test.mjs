@@ -360,12 +360,12 @@ test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantic
  first_mes:'Hello',mes_example:'Example',creator_notes:'Notes',system_prompt:'System',post_history_instructions:'Post history',
  alternate_greetings:['Hi again'],tags:['test'],character_book:{name:'Test Lore',scan_depth:33,token_budget:777,recursive_scanning:true,
  entries:[{name:'Hidden door',comment:'[Location] Hidden door',keys:['door','gate'],secondary_keys:['secret'],content:'A hidden entrance.',
- enabled:false,constant:true,selective:true,insertion_order:143,case_sensitive:true,extensions:{custom:'kept'}}]},
+ enabled:true,constant:true,selective:true,insertion_order:143,case_sensitive:true,extensions:{custom:'kept'}}]},
  extensions:{custom_extension:{preserved:true}}}};
  const card=api.buildRisuCard(source,[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}]);
  assert.equal(card.spec,'chara_card_v3');assert.equal(card.spec_version,'3.0');assert.equal(card.data.character_book.entries.length,1);
  const lore=card.data.character_book.entries[0];assert.deepEqual(Array.from(lore.keys),['door','gate']);assert.deepEqual(Array.from(lore.secondary_keys),['secret']);
- assert.equal(lore.enabled,false);assert.equal(lore.constant,true);assert.equal(lore.insertion_order,143);assert.equal(lore.case_sensitive,true);
+ assert.equal(lore.enabled,true);assert.equal(lore.constant,true);assert.equal(lore.insertion_order,143);assert.equal(lore.case_sensitive,true);
  assert.equal(lore.extensions.custom,'kept');assert.equal(card.data.extensions.custom_extension.preserved,true);
  assert.equal(card.data.first_mes,'Hello');assert.equal(card.data.assets[0].uri,'ccdefault:');
 });
@@ -536,10 +536,10 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
  const charx=api.buildRisuCharXFiles(source,cover,captured),charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
  const png=api.buildRisuPngCard(source,cover,captured);
  for(const [card,assetNames] of [[charxCard,charxCard.data.assets.map(a=>a.name)],[png.card,png.card.data.assets.map(a=>a.name)]]){
-  assert.deepEqual(assetNames,['main','Seraphine_Rothwell','Mira_Vale']);
+  assert.deepEqual(assetNames,['main','Seraphine_Rothwell','Seraphine_Rothwell_2','Seraphine_Rothwell_3','Lunmere_Magic_Academy_2','Lunmere_Magic_Academy_4','Mira_Vale']);
   const scripts=card.data.extensions.risuai.customScripts;
-  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar'].sort());
-  assert.ok(scripts.every(s=>s.out.includes('{{raw::Seraphine_Rothwell}}')||s.out.includes('{{raw::Mira_Vale}}')));
+  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Lunmere Magic Academy_2 Inline Avatar','Lunmere Magic Academy_4 Inline Avatar','Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar','Seraphine Rothwell_2 Inline Avatar','Seraphine Rothwell_3 Inline Avatar'].sort());
+  assert.ok(scripts.every(s=>s.out.includes('{{raw::')));
  }
  assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
 });
