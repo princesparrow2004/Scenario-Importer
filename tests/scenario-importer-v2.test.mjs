@@ -385,7 +385,7 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.ok(adrian);
   assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
-  const al=scripts.find(s=>s.replaceString.includes('{{raw::Al}}'));
+  const al=scripts.find(s=>s.replaceString.includes('{{raw::Al_Smith}}'));
   assert.ok(al,'finds the Al portrait script by its generated asset/name');
   const alRegex=new RegExp(al.findRegex.slice(1,-2));
   assert.equal('Al'.match(alRegex)?.[0],'Al','Al still matches as a standalone first name');
