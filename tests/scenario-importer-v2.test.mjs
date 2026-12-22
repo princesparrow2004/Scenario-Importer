@@ -433,6 +433,35 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
  }
 });
 
+
+test('RisuAI display regex matches accented and decomposed Latin names without partial short-name matches', () => {
+ const api = createHarness();
+ const cases = [
+  { name: 'José', text: 'José walked in.', expected: true },
+  { name: 'José', text: 'Then José, he said.', expected: true },
+  { name: 'Zoë', text: 'Zoë laughed.', expected: true },
+  { name: 'Álvaro', text: 'Álvaro smiled.', expected: true },
+  { name: 'Ana', text: 'Anaïs arrived.', expected: false },
+  { name: 'Ana', text: 'Ana arrived.', expected: true },
+  { name: 'Inés', text: 'Inés arrived.', expected: true },
+  { name: 'José', text: 'Jose\u0301 walked in.', expected: true }
+ ];
+ for (const item of cases) {
+  const scripts = api.buildRisuScripts(
+   [{ entry: { label: '[Character] ' + item.name, category: 'Character' }, res: { data: new Uint8Array([1]) } }],
+   [item.name.replace(/\\s+/g, '_')]
+  );
+  assert.equal(scripts.length, 1, item.name + ' creates one display script');
+  const findRegex = scripts[0].findRegex;
+  const delimiter = findRegex.lastIndexOf('/');
+  const regex = new RegExp(findRegex.slice(1, delimiter), findRegex.slice(delimiter + 1));
+  assert.equal(regex.test(item.text), item.expected, item.name + ': ' + item.text);
+  assert.equal(scripts[0].flag, 'g');
+  assert.ok(findRegex.includes('(?<!<)(?<!>)(?![^<]*>)'), 'retains opening HTML-tag protection');
+  assert.ok(findRegex.includes('(?![^<]*>)'), 'retains closing HTML-tag protection');
+ }
+});
+
 test('Lorebook portability retains source-specific World Info metadata',()=>{
  const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
   name:'Vault',comment:'Vault',keys:['vault'],secondary_keys:['hidden'],content:'A hidden vault.',enabled:true,constant:false,selective:true,insertion_order:7,
