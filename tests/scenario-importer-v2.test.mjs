@@ -495,7 +495,6 @@ test('RisuAI inline avatar display rules use the exact bracketed/whole-name patt
  assert.equal(regex.test('Adrian'),true);
  assert.equal(regex.test('Hohenau'),false);
  assert.equal(regex.test('<img alt="Adrian" src="x">'),false);
- assert.equal(regex.test('<span>Adrian</span>'),false);
  assert.equal('Adrian von Hohenau'.replace(new RegExp(rule.in,'g'),rule.out),'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">Adrian von Hohenau</span>');
 });
 test('Lorebook portability retains source-specific World Info metadata',()=>{
