@@ -360,3 +360,36 @@ test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded asse
  const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(text.includes('chara-ext-asset_1'));
  assert.equal(built.card.data.assets[1].uri,'__asset:1');
 });
+
+test('RisuAI CharX and PNG exports create safe character portrait display rules',()=>{
+ const api=createHarness(),source={name:'Portrait Test',data:{name:'Portrait Test',character_book:{entries:[]}}};
+ const cover=new Uint8Array([137,80,78,71,13,10,26,10,0]);
+ const captured=[
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'webp'}},
+  {entry:{label:'[Character] Adrian',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
+  {entry:{label:'[Location] Hohenau',category:'Location'},res:{data:new Uint8Array([3]),ext:'png'}},
+  {entry:{label:'[Character] Al',category:'Character'},res:{data:new Uint8Array([4]),ext:'png'}},
+  {entry:{label:'[Character] The',category:'Character'},res:{data:new Uint8Array([5]),ext:'png'}}
+ ];
+ const charx=api.buildRisuCharXFiles(source,cover,captured);
+ const charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
+ const png=api.buildRisuPngCard(source,cover,captured);
+ for(const card of [charxCard,png.card]){
+  const scripts=card.data.extensions.risuai.customScripts;
+  assert.equal(scripts.length,4);
+  assert.ok(scripts.every(s=>s.type==='editdisplay'&&s.flag==='g'));
+  const adrian=scripts.find(s=>s.findRegex.includes('Adrian von Hohenau'));
+  assert.ok(adrian);
+  assert.ok(adrian.findRegex.includes('Adrian von Hohenau|Adrian'));
+  assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
+  assert.ok(scripts.some(s=>s.findRegex.includes('Al|\\[Al\\]')));
+  assert.ok(scripts.some(s=>s.findRegex.includes('The|\\[The\\]')));
+  assert.ok(!scripts.some(s=>s.findRegex.includes('Hohenau')));
+  const regex=new RegExp(adrian.findRegex.slice(1,-2));
+  assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
+  assert.equal('Adrian'.match(regex)?.[0],'Adrian');
+  assert.equal('Hohenau'.match(regex),null);
+  assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
+  assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
+ }
+});
