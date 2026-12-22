@@ -1941,7 +1941,7 @@ function collectNormalizedLore() {
   const seenLore = new Set();
     const isPlatformBadge = item => JSON.stringify(item).includes("profile-badges/");
   const normalizedEntries = [];
-  const catKeywords = /^(character|location|faction|monster|rule|rules|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
+  const catKeywords = /^(character|location|faction|monster|rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
 
   rawLore.forEach((item) => {
     if (!item || typeof item !== 'object' || isPlatformBadge(item)) return;
