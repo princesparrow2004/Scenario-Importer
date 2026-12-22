@@ -68,6 +68,7 @@ function createHarness() {
       buildIcaManifest: buildIcaPackageManifest,
       validateIcaFiles: validateIcaPackageFiles,
       buildRisuScripts: buildRisuAICustomScripts,
+      buildAutoScopedRegexes,
       toWorldInfo: toStandaloneWorldInfo,
       buildAventura(options) { return buildAventuraStoryExport(options || {}); },
       buildRisuCard(card, assets) { return buildRisuAICharacterCardV3(card, assets); },
@@ -541,4 +542,70 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
   assert.ok(scripts.every(s=>s.out.includes('{{raw::Seraphine_Rothwell}}')||s.out.includes('{{raw::Mira_Vale}}')));
  }
  assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
+});
+
+
+test('normalized lore keeps rule and header entries constant even with explicit keys and avoids duplicating card root fields',()=>{
+ const api=createHarness();
+ api.setup({name:'Root scenario',scenarioRoot:{description:'Root description already on card.',scenario:'Root scenario already on card.',personality:'Root personality already on card.',systemPrompt:'Root system prompt already on card.'},
+  fullLoreAndCharacters:[
+   {name:'Formatting',category:'Rule',keys:['format'],content:'Formatting rule content.',constant:false},
+   {name:'Header',category:'Header',keys:['status'],content:'Generic status format.',constant:false},
+   {name:'Mechanics',category:'Mechanic',keys:['magic'],content:'Magic rules.',constant:false},
+   {name:'Selective',category:'Lore',keys:['selective'],secondary_keys:['secret'],selective:false,content:'Selective metadata must remain false.'}
+  ]});
+ const card=api.buildCard({includeLorebook:true}),entries=card.data.character_book.entries;
+ for(const name of ['Formatting','Header','Mechanics'])assert.equal(entries.find(e=>e.name===name).constant,true);
+ assert.equal(entries.find(e=>e.name==='Selective').selective,false);
+ for(const duplicate of ['Root description already on card.','Root scenario already on card.','Root personality already on card.','Root system prompt already on card.'])
+  assert.equal(entries.some(e=>e.content.includes(duplicate)),false);
+});
+
+test('RisuAI CCv3 filters disabled lore, preserves selective and recursive settings, and converts rule/depth metadata',()=>{
+ const api=createHarness(),source={spec:'chara_card_v2',data:{name:'Risu Lore',character_book:{
+  scan_depth:37,token_budget:2048,recursive_scanning:false,entries:[
+   {name:'Disabled',comment:'[Character] Disabled',keys:['disabled'],content:'Must not import.',enabled:false},
+   {name:'Secondary but not selective',comment:'Secondary but not selective',keys:['alpha'],secondary_keys:['beta'],content:'Keep selective false.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
+   {name:'Selective without secondary',comment:'Selective without secondary',keys:['gamma'],content:'Keep selective true.',enabled:true,selective:true,constant:false,extensions:{source_entry:{}}},
+   {name:'Header Rule',comment:'[Header] Header Rule',keys:['header'],content:'Generic header rule.',enabled:true,selective:false,constant:true,extensions:{source_entry:{}}},
+   {name:'Explicit Depth',comment:'[Location] Explicit Depth',keys:['depth'],content:'Depth metadata.',enabled:true,selective:false,constant:false,extensions:{source_entry:{depth:7}}}
+  ]}}};
+ const card=api.buildRisuCard(source,[]),book=card.data.character_book;
+ assert.equal(book.entries.length,4);
+ assert.equal(book.entries.some(e=>e.name==='Disabled'),false);
+ assert.equal(book.entries.find(e=>e.name==='Secondary but not selective').selective,false);
+ assert.equal(book.entries.find(e=>e.name==='Selective without secondary').selective,true);
+ const header=book.entries.find(e=>e.name==='Header Rule');
+ assert.equal(header.extensions.position,4);assert.equal(header.extensions.depth,1);assert.equal(header.extensions.role,0);
+ const depth=book.entries.find(e=>e.name==='Explicit Depth');
+ assert.equal(depth.extensions.position,4);assert.equal(depth.extensions.depth,7);assert.equal(depth.extensions.role,0);
+ assert.equal(book.token_budget,8192);assert.equal(book.recursive_scanning,false);
+ const defaulted=api.buildRisuCard({data:{name:'Defaults',character_book:{entries:[]}}},[]);
+ assert.equal(defaulted.data.character_book.token_budget,8192);
+ assert.equal(defaulted.data.character_book.recursive_scanning,true);
+});
+
+test('numbered RisuAI character names remain eligible portrait assets',()=>{
+ const api=createHarness(),cover=new Uint8Array(45);
+ cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const captured=[{entry:{label:'[Character] Unit 02',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}}];
+ const charx=api.buildRisuCharXFiles({data:{name:'Units',character_book:{entries:[]}}},cover,captured);
+ const card=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
+ assert.ok(card.data.assets.some(a=>a.name==='Unit_02'));
+});
+
+test('CharX status reports actual embedded lore count and ZIP/ICA text uses newline escapes rather than literal slash-n',()=>{
+ const charxHandler=script.slice(script.indexOf("risuCharxBtn.addEventListener('click'"),script.indexOf("risuPngBtn.addEventListener('click'"));
+ assert.ok(charxHandler.includes('built.card.data.character_book.entries.length'));
+ assert.equal(charxHandler.includes('built.loreCount'),false);
+ const zipHandler=script.slice(script.indexOf("zipBtn.addEventListener('click'"),script.indexOf("risuCharxBtn.addEventListener('click'"));
+ const icaSection=zipHandler.slice(zipHandler.indexOf("const icaOnlyFiles"),zipHandler.indexOf("const icaOnlyBlob"));
+ assert.equal(icaSection.includes('\\\\n'),false);
+ assert.ok(icaSection.includes('\\n'));
+});
+
+test('intimacy portrait replacement does not leave a trailing underscore for two-part names',()=>{
+ const api=createHarness(),built=api.buildAutoScopedRegexes('Example',{},{}),replacement=built.scripts[0].replaceString;
+ assert.ok(replacement.includes('intimacy_$1_$2$3.webp'));
+ assert.equal(replacement.includes('intimacy_$1_$2_$3.webp'),false);
 });
