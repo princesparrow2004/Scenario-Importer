@@ -2699,7 +2699,7 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
   const speakerNames=Array.from(new Set([fullName,firstName]));
-  const pattern='^('+speakerNames.map(name=>'\\\\['+escapeRegex(name)+'\\\\]').join('|')+')';
+  const pattern='^('+speakerNames.map(name=>'\\['+escapeRegex(name)+'\\]').join('|')+')';
   const replacementHtml='<img src="{{raw::'+assetName+'}}" alt="avatar"> $1';
   return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'gm',ableFlag:true};
  });
