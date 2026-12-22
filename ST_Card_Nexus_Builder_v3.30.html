@@ -3145,8 +3145,9 @@ risuCharxBtn.addEventListener('click',async()=>{
   const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
   const {bytes:coverBytes,coverSource}=await buildPngBytes(coverUrlInput.value.trim(),cardV2.name);
   const captured=await captureRisuAIAssets(),built=buildRisuAICharXFiles(cardV2,coverBytes,captured);
-  const blob=buildStoredZip(built.files),filename=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI.charx`;
-  triggerDownload(blob,filename);statusEl.style.color='#34d399';
+  const blob=buildStoredZip(built.files),safeName=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI`;
+  const charxBlob=new Blob([blob],{type:'application/octet-stream'}),filename=`${safeName}.charx`;
+  triggerDownload(charxBlob,filename);statusEl.style.color='#34d399';
   statusEl.textContent=`✅ Downloaded RisuAI CharX: ${filename}\n• Character Card V3: included\n• Lorebook entries: ${built.loreCount} embedded in card.json\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}\n• Total assets: ${built.assetCount}`;
  }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI CharX: '+err.message;}
  finally{risuCharxBtn.disabled=!loadedJson;risuPngBtn.disabled=!loadedJson;icaOnlyZipBtn.disabled=!loadedJson;risuCharxBtn.textContent=original;}
