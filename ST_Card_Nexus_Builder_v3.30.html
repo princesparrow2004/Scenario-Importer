@@ -1341,7 +1341,7 @@ function updateCombinedPreview() {
   const recordCount = nifData.document.records.length;
   const recordsByType = nifData.document.records.reduce((counts, record) => { counts[record.type] = (counts[record.type] || 0) + 1; return counts; }, {});
   const recordSummary = Object.entries(recordsByType).map(([type, count]) => `${type}: ${count}`).join(' | ') || 'No canonical records';
-  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false;
+  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false; aventuraBtn.disabled = false;
   if (!zipRunning) zipBtn.disabled = false;
   lorebookBtn.disabled = Object.keys(previewCard.data.character_book?.entries || {}).length === 0;
   statusEl.style.color = '#60a5fa';
@@ -2870,7 +2870,7 @@ zipBtn.addEventListener('click', async () => {
       if (isCharacter || isIntimacy) {
         const characterName = rawLabel
           .replace(/^\\s*\\[[^\\]]+\\]\\s*/, '')
-          .replace(/^intimacy\\s*:\\s*/i, '')
+          .replace(/^(?:intimacy|intimate|character|characters|npc|npcs|person|people)\\s*:\\s*/i, '')
           .trim();
         if (characterName) aventuraPortraitAssets.push({
           id: `asset_${stableImportHash(entry.url)}`,
@@ -2990,7 +2990,7 @@ zipBtn.addEventListener('click', async () => {
       `• NIF records: ${nifData.document.records.length}; extension settings remain untouched.`;
   } catch (err) {
     console.error(err); statusEl.style.color = '#f87171';
-    statusEl.textContent = '❌ Error building ICA scenario package: ' + err.message;
+    statusEl.textContent = (zipOutputMode === 'aventura' ? '❌ Error building Aventura story: ' : '❌ Error building ICA scenario package: ') + err.message;
   } finally {
     zipRunning = false; zipStopRequested = false;
     zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
