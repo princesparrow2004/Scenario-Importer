@@ -2709,7 +2709,9 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
   comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
  })): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
- const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};\n const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));\n extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
+ const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};
+ const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));
+ extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
