@@ -2718,8 +2718,8 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));
  const inlineAvatarCss='img[alt="avatar"] { display: inline-block !important; width: 40px !important; height: 40px !important; object-fit: cover !important; vertical-align: middle !important; margin: 0 5px 0 2px !important; border-radius: 6px !important; }';
  const existingCustomCss=typeof risuaiExtensions.customCSS==='string'?risuaiExtensions.customCSS:'';
- const preservedCustomCss=existingCustomCss.replace(/img\\[alt=["']avatar["']\\]\\s*\\{[^}]*\\}/gi,'').trim();
- const customCSS=[preservedCustomCss,inlineAvatarCss].filter(Boolean).join('\\n');
+ const preservedCustomCss=existingCustomCss.replace(/img\[alt=["']avatar["']\]\s*\{[^}]*\}/gi,'').trim();
+ const customCSS=[preservedCustomCss,inlineAvatarCss].filter(Boolean).join('\n');
  extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customCSS,customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
