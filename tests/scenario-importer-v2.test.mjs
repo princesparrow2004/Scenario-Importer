@@ -515,16 +515,14 @@ test('RisuAI CharX and PNG exports use complete customscript schema and initiali
  const api=createHarness(),source={name:'Schema Test',data:{name:'Schema Test',character_book:{entries:[]}}};
  const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
  const captured=[{entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'png'}}];
- const charx=api.buildRisuCharXFiles(source,cover,captured),charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
- const png=api.buildRisuPngCard(source,cover,captured);
+ const charx=api.buildRisuCharXFiles(source,cover,captured),charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data)),png=api.buildRisuPngCard(source,cover,captured);
  for(const card of [charxCard,png.card]){
   const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
   const rule=risuai.customScripts[0];assert.deepEqual(Object.keys(rule),['comment','in','out','type','flag','ableFlag']);
   assert.equal(rule.comment,'Adrian von Hohenau Inline Avatar');assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'g');assert.equal(rule.ableFlag,false);
   assert.match(rule.in,/Adrian von Hohenau/);assert.match(rule.in,/Adrian/);assert.ok(rule.in.startsWith('/')&&rule.in.endsWith('/g'));
   const delimiter=rule.in.lastIndexOf('/'),regex=new RegExp(rule.in.slice(1,delimiter),rule.in.slice(delimiter+1));
-  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);
-  assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}"'));
+  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}"'));
  }
  const empty=api.buildRisuCard({name:'Empty',data:{name:'Empty',extensions:{risuai:{}}}},[]);
  assert.deepEqual(Array.from(empty.data.extensions.risuai.customScripts),[]);assert.deepEqual(Array.from(empty.data.extensions.risuai.triggerscript),[]);
