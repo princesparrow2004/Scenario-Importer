@@ -460,14 +460,14 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
  const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
  assert.equal(scripts.length,2);
  for(const script of scripts){
-  assert.equal((script.in.match(/\|/g)||[]).length,1);
+  assert.equal((script.in.match(/\|/g)||[]).length,3);
   assert.ok(!script.in.startsWith('/')&&!script.in.endsWith('/g'),'pattern is stored without slash delimiters');
-  const regex=new RegExp(script.in,'g');
+  const matches=value=>new RegExp(script.in,'g').test(value);
   const first=script.in.includes('Adrian')?'Adrian':'Mary';
   const surname=script.in.includes('Adrian')?'Hohenau':'Watson';
-  assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
-  assert.ok(regex.test('['+first+']'),'bracketed first-name tag matches');
-  assert.ok(regex.test('['+(script.in.includes('Adrian')?'Adrian von Hohenau':'Mary Jane Watson')+']'),'bracketed full-name tag matches');
+  assert.ok(matches(first));assert.equal(matches(surname),false);
+  assert.ok(matches('['+first+']'),'bracketed first-name tag matches');
+  assert.ok(matches('['+(script.in.includes('Adrian')?'Adrian von Hohenau':'Mary Jane Watson')+']'),'bracketed full-name tag matches');
   assert.ok(script.in.endsWith('(?![^<]*>)'),'HTML-tag guard is retained');
  }
 });
@@ -488,13 +488,13 @@ test('RisuAI inline avatar display rules use the exact bracketed/whole-name patt
  assert.equal(rule.ableFlag,false);
  assert.equal(rule.out,'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>');
  assert.equal(rule.out.includes('\n'),false);
- const regex=new RegExp(rule.in,'g');
- assert.equal(regex.test('[Adrian von Hohenau]'),true);
- assert.equal(regex.test('[Adrian]'),true);
- assert.equal(regex.test('Adrian von Hohenau'),true);
- assert.equal(regex.test('Adrian'),true);
- assert.equal(regex.test('Hohenau'),false);
- assert.equal(regex.test('<img alt="Adrian" src="x">'),false);
+ const matches=value=>new RegExp(rule.in,'g').test(value);
+ assert.equal(matches('[Adrian von Hohenau]'),true);
+ assert.equal(matches('[Adrian]'),true);
+ assert.equal(matches('Adrian von Hohenau'),true);
+ assert.equal(matches('Adrian'),true);
+ assert.equal(matches('Hohenau'),false);
+ assert.equal(matches('<img alt="Adrian" src="x">'),false);
  assert.equal('Adrian von Hohenau'.replace(new RegExp(rule.in,'g'),rule.out),'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">Adrian von Hohenau</span>');
 });
 test('Lorebook portability retains source-specific World Info metadata',()=>{
