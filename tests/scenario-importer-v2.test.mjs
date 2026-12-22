@@ -363,7 +363,7 @@ test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded asse
 
 test('RisuAI CharX and PNG exports create safe character portrait display rules',()=>{
  const api=createHarness(),source={name:'Portrait Test',data:{name:'Portrait Test',character_book:{entries:[]}}};
- const cover=new Uint8Array([137,80,78,71,13,10,26,10,0]);
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
  const captured=[
   {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'webp'}},
   {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
@@ -383,14 +383,15 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian.findRegex.includes('\\\\bAdrian\\\\b'));
   assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
-  assert.ok(scripts.some(s=>s.findRegex.includes('Al|\\[Al\\]')));
-  assert.ok(scripts.some(s=>s.findRegex.includes('The|\\[The\\]')));
+  assert.ok(scripts.some(s=>s.findRegex.includes('\\[Al\\]')));
+  assert.ok(scripts.some(s=>s.findRegex.includes('\\[The\\]')));
   assert.ok(!scripts.some(s=>s.findRegex.includes('Hohenau')));
   const regex=new RegExp(adrian.findRegex.slice(1,-2));
   assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
   assert.equal('Adrian'.match(regex)?.[0],'Adrian');
   assert.equal('Hohenau'.match(regex),null);
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
+  assert.equal('[Al]'.match(new RegExp(scripts.find(s=>s.findRegex.includes('\\[Al\\]')).findRegex.slice(1,-2)))?.[0],'[Al]');
   assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
  }
 });
