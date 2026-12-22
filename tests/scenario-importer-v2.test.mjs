@@ -547,7 +547,7 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
 
 test('normalized lore keeps rule and header entries constant even with explicit keys and avoids duplicating card root fields',()=>{
  const api=createHarness();
- api.setup({name:'Root scenario',scenarioRoot:{description:'Root description already on card.',scenario:'Root scenario already on card.',personality:'Root personality already on card.',systemPrompt:'Root system prompt already on card.'},
+ api.setup({name:'Root scenario',lorebook:{recursive_scanning:false},scenarioRoot:{description:'Root description already on card.',scenario:'Root scenario already on card.',personality:'Root personality already on card.',systemPrompt:'Root system prompt already on card.'},
   fullLoreAndCharacters:[
    {name:'Formatting',category:'Rule',keys:['format'],content:'Formatting rule content.',constant:false},
    {name:'Header',category:'Header',keys:['status'],content:'Generic status format.',constant:false},
@@ -555,6 +555,7 @@ test('normalized lore keeps rule and header entries constant even with explicit 
    {name:'Selective',category:'Lore',keys:['selective'],secondary_keys:['secret'],selective:false,content:'Selective metadata must remain false.'}
   ]});
  const card=api.buildCard({includeLorebook:true}),entries=card.data.character_book.entries;
+ assert.equal(card.data.character_book.recursive_scanning,false);
  for(const name of ['Formatting','Header','Mechanics'])assert.equal(entries.find(e=>e.name===name).constant,true);
  assert.equal(entries.find(e=>e.name==='Selective').selective,false);
  for(const duplicate of ['Root description already on card.','Root scenario already on card.','Root personality already on card.','Root system prompt already on card.'])
