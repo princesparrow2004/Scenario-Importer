@@ -15,6 +15,16 @@ The NIF is generated for Nexus Memory v2. The NIF interchange specification curr
 
 Canonical records use deterministic IDs for repeatable imports. Explicit source categories map only to their matching canonical types (entity, rule, event); other entries remain facts. Explicit secret categories are preserved with `protection.level: "secret"`, without inventing truth status or character knowledge. Rule records are not automatically pinned. Original scenario/chat exports, source-entry metadata, character-card data, and World Info are preserved in NIF extensions/sections. Extension settings are deliberately empty and are not overwritten.
 
+
+## RisuAI exports
+
+- RisuAI CharX output uses the native `.charx` ZIP container with a root `card.json` Character Card V3 document, `assets/` files, and matching `x_meta/` image metadata.
+- The scenario Lorebook is converted into `data.character_book` and embedded in the CCv3 card. Keys, secondary keys, content, enabled/constant/selective flags, insertion order, case sensitivity, and entry extensions are preserved where the source supplies them.
+- Captured character, intimacy, lore, and scenario images are included as RisuAI `x-risu-asset` assets and referenced by package-relative `embeded://` paths. The cover is included as the card's main icon asset.
+- A companion `lorebook.json` is included for inspection; the importable Lorebook remains embedded in `card.json`.
+- The separate RisuAI PNG export embeds CCv3 metadata in the PNG and includes captured assets as indexed `chara-ext-asset_*` chunks. The main cover is the PNG image itself.
+- RisuAI export does not emit executable scripts or invent RisuAI-specific settings from unrelated source fields. Existing SillyTavern, Nexus Memory, ICA, and Aventura outputs remain independent.
+
 ## ICA ZIP layout
 
 - `manifest.json`: complete package manifest and file inventory.
@@ -27,3 +37,9 @@ Canonical records use deterministic IDs for repeatable imports. Explicit source 
 - `scenario/*_WorldInfo.json`: standalone World Info.
 
 The ICA manifest maps every captured image to a package-relative path, category, asset type, MIME type, label, and source URL. Standard card files omit the embedded Lorebook; Master card files and the NIF retain it. Missing/unavailable images are reported as skipped; the rest of the package is still generated.
+
+## ICA portability and integrity metadata
+
+The ICA manifest records optional compatibility hints for RisuAI CCv3/CharX/PNG, SillyTavern V2/World Info, and Aventura story packages. Captured assets include their package path, source label/category, MIME type, byte length, and CRC-32/ISO-HDLC checksum. The package integrity inventory records file sizes and checksums and rejects duplicate paths, missing assets, truncation, and checksum mismatches before export. CRC-32 detects accidental corruption; it is not a cryptographic authenticity guarantee.
+
+Lorebook entries retain their source entry object in a namespaced extension while mapping known fields into SillyTavern World Info fields. RisuAI custom display scripts are optional metadata at `data.extensions.risuai.customScripts`; each character gets one combined Full Name / First Name rule, with no surname-only alternative.

@@ -30,7 +30,7 @@ function createHarness() {
     AbortController, setTimeout, clearTimeout,
     fetch: async () => ({ ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => new ArrayBuffer(0) }),
     Date, Math, JSON, Map, Set, WeakSet, Array, Object, String, Number, RegExp, Promise, Error,
-    encodeURIComponent, decodeURIComponent, parseInt, Image: function Image() {},
+    encodeURIComponent, decodeURIComponent, parseInt, btoa: value => Buffer.from(value, 'binary').toString('base64'), Image: function Image() {},
     MutationObserver: class { observe() {} disconnect() {} }
   };
   context.window = context;
@@ -60,7 +60,13 @@ function createHarness() {
       checksum: computeScenarioNifChecksum,
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest,
+      validateIcaFiles: validateIcaPackageFiles,
+      buildRisuScripts: buildRisuAICustomScripts,
+      toWorldInfo: toStandaloneWorldInfo,
       buildAventura(options) { return buildAventuraStoryExport(options || {}); },
+      buildRisuCard(card, assets) { return buildRisuAICharacterCardV3(card, assets); },
+      buildRisuCharXFiles(card, cover, assets) { return buildRisuAICharXFiles(card, cover, assets); },
+      buildRisuPngCard(card, cover, assets) { return buildRisuAIPngCardBytes(card, cover, assets); },
       bytesToBase64: aventuraBytesToBase64
     };
   `;
@@ -323,4 +329,120 @@ test('Aventura portrait selection prefers the default avatar over intimacy alter
   });
   assert.equal(avt.characters.length, 1);
   assert.equal(avt.characters[0].portrait, 'data:image/webp;base64,AQ==');
+});
+
+test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantics',()=>{
+ const api=createHarness(),source={name:'Risu Test',data:{name:'Risu Test',description:'Description',personality:'Personality',scenario:'Scenario',
+ first_mes:'Hello',mes_example:'Example',creator_notes:'Notes',system_prompt:'System',post_history_instructions:'Post history',
+ alternate_greetings:['Hi again'],tags:['test'],character_book:{name:'Test Lore',scan_depth:33,token_budget:777,recursive_scanning:true,
+ entries:[{name:'Hidden door',comment:'[Location] Hidden door',keys:['door','gate'],secondary_keys:['secret'],content:'A hidden entrance.',
+ enabled:false,constant:true,selective:true,insertion_order:143,case_sensitive:true,extensions:{custom:'kept'}}]},
+ extensions:{custom_extension:{preserved:true}}}};
+ const card=api.buildRisuCard(source,[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}]);
+ assert.equal(card.spec,'chara_card_v3');assert.equal(card.spec_version,'3.0');assert.equal(card.data.character_book.entries.length,1);
+ const lore=card.data.character_book.entries[0];assert.deepEqual(Array.from(lore.keys),['door','gate']);assert.deepEqual(Array.from(lore.secondary_keys),['secret']);
+ assert.equal(lore.enabled,false);assert.equal(lore.constant,true);assert.equal(lore.insertion_order,143);assert.equal(lore.case_sensitive,true);
+ assert.equal(lore.extensions.custom,'kept');assert.equal(card.data.extensions.custom_extension.preserved,true);
+ assert.equal(card.data.first_mes,'Hello');assert.equal(card.data.assets[0].uri,'ccdefault:');
+});
+test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and captured ICA assets',()=>{
+ const api=createHarness(),source={name:'CharX Test',data:{name:'CharX Test',first_mes:'Start',character_book:{entries:[{name:'Entry',keys:['key'],content:'Lore',enabled:true}]}}};
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const captured=[{entry:{label:'[Character] Mira'},res:{data:new Uint8Array([1,2,3]),ext:'webp'}}];
+ const built=api.buildRisuCharXFiles(source,cover,captured),names=built.files.map(file=>file.name);
+ assert.ok(names.includes('card.json'));assert.ok(names.includes('assets/icon/image/main.png'));assert.ok(names.includes('assets/other/image/Mira.webp'));
+ assert.ok(names.includes('x_meta/Mira.json'));assert.ok(names.includes('lorebook.json'));assert.ok(names.includes('manifest.json'));
+ const card=JSON.parse(new TextDecoder().decode(built.files.find(file=>file.name==='card.json').data));
+ assert.equal(card.spec,'chara_card_v3');assert.equal(card.data.character_book.entries[0].content,'Lore');
+ assert.equal(card.data.assets[1].uri,'embeded://assets/other/image/Mira.webp');assert.equal(built.assetCount,2);
+});
+test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded assets',()=>{
+ const api=createHarness(),source={name:'PNG Test',data:{name:'PNG Test',character_book:{entries:[]}}};
+ const png=new Uint8Array(45);png.set([137,80,78,71,13,10,26,10],0);new DataView(png.buffer).setUint32(8,13,false);png.set([73,72,68,82],12);png.set([73,69,78,68],37);
+ const built=api.buildRisuPngCard(source,png,[{entry:{label:'Portrait'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
+ const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(text.includes('chara-ext-asset_1'));
+ assert.equal(built.card.data.assets[1].uri,'__asset:1');
+});
+
+test('RisuAI CharX and PNG exports create safe character portrait display rules',()=>{
+ const api=createHarness(),source={name:'Portrait Test',data:{name:'Portrait Test',character_book:{entries:[]}}};
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const captured=[
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'webp'}},
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
+  {entry:{label:'[Location] Hohenau',category:'Location'},res:{data:new Uint8Array([3]),ext:'png'}},
+  {entry:{label:'[Character] Al Smith',category:'Character'},res:{data:new Uint8Array([4]),ext:'png'}},
+  {entry:{label:'[Character] The Warden',category:'Character'},res:{data:new Uint8Array([5]),ext:'png'}}
+ ];
+ const charx=api.buildRisuCharXFiles(source,cover,captured);
+ const charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
+ const png=api.buildRisuPngCard(source,cover,captured);
+ for(const card of [charxCard,png.card]){
+  const scripts=card.data.extensions.risuai.customScripts;
+  assert.equal(scripts.length,3);
+  assert.ok(scripts.every(s=>s.type==='editdisplay'&&s.flag==='g'));
+  const adrian=scripts.find(s=>s.findRegex.includes('Adrian von Hohenau'));
+  assert.ok(adrian);
+  assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
+  assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
+  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('Al')));
+  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('The')));
+  const regex=new RegExp(adrian.findRegex.slice(1,-2));
+  assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
+  assert.equal('Adrian'.match(regex)?.[0],'Adrian');
+  assert.equal('Hohenau'.match(regex),null);
+  assert.equal('von'.match(regex),null);
+  const rendered='Adrian von Hohenau'.replace(regex,adrian.replaceString);
+  assert.equal((rendered.match(/<img\b/g)||[]).length,1);
+  assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
+  assert.equal('<img src="portrait">Adrian'.match(regex),null);
+  assert.equal('Al'.match(new RegExp(scripts.find(s=>s.findRegex.includes('\\bAl\\b')).findRegex.slice(1,-2)))?.[0],'Al');
+  assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
+ }
+});
+
+test('ICA manifest declares compatibility hints and verifies asset integrity',()=>{
+ const api=createHarness(),bytes=new Uint8Array([1,2,3,4]),path='ica/assets/characters/Mira.webp';
+ const valid=api.validateIcaFiles([{name:path,data:bytes}],[{path,byteLength:4}]);
+ assert.equal(valid.verified,true);assert.equal(valid.assetCount,1);
+ const manifest=api.buildIcaManifest({scenarioName:'Test',assets:[{id:'asset_1',path,byteLength:4}]});
+ assert.equal(manifest.manifestVersion,1);assert.equal(manifest.compatibility.risuai.characterCard,'CCv3');
+ assert.equal(manifest.compatibility.risuai.displayScripts,'data.extensions.risuai.customScripts');
+ assert.equal(manifest.lorebook.preservesSecondaryKeys,true);
+});
+test('ICA integrity validation rejects duplicate, missing, truncated and corrupted assets',()=>{
+ const api=createHarness(),bytes=new Uint8Array([1,2,3,4]),path='ica/assets/Mira.webp';
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:bytes},{name:path,data:bytes}],[]),/duplicate package path/i);
+ assert.throws(()=>api.validateIcaFiles([], [{path,byteLength:4}]),/missing asset/i);
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:new Uint8Array([1,2])}],[{path,byteLength:4}]),/size mismatch/i);
+ assert.throws(()=>api.validateIcaFiles([{name:path,data:bytes}],[{path,checksum:{algorithm:'CRC-32/ISO-HDLC',value:'00000000'}}]),/checksum mismatch/i);
+});
+test('RisuAI display rules use one combined Full Name and First Name regex per character',()=>{
+ const api=createHarness(),captured=[
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1])}},
+  {entry:{label:'[Character] Mary Jane Watson',category:'Character'},res:{data:new Uint8Array([2])}}
+ ];
+ const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
+ assert.equal(scripts.length,2);
+ for(const script of scripts){
+  assert.equal((script.findRegex.match(/\|/g)||[]).length,1);
+  const regex=new RegExp(script.findRegex.slice(1,-2));
+  const first=script.findRegex.includes('Adrian')?'Adrian':'Mary';
+  const surname=script.findRegex.includes('Adrian')?'Hohenau':'Watson';
+  assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
+ }
+});
+
+test('Lorebook portability retains source-specific World Info metadata',()=>{
+ const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
+  name:'Vault',comment:'Vault',keys:['vault'],secondary_keys:['hidden'],content:'A hidden vault.',enabled:true,constant:false,selective:true,insertion_order:7,
+  extensions:{source_entry:{probability:42,useProbability:false,depth:9,group:'secrets',groupOverride:true,groupWeight:77,preventRecursion:true,delayUntilRecursion:true,selectiveLogic:1,scanDepth:12,automationId:'auto-7'}}
+ }]}}};
+ const book=api.buildRisuCard(card,[]).data.character_book;
+ const world=api.toWorldInfo(book).entries['0'];
+ assert.deepEqual(world.key,['vault']);assert.deepEqual(world.keysecondary,['hidden']);
+ assert.equal(world.order,7);assert.equal(world.probability,42);assert.equal(world.useProbability,false);
+ assert.equal(world.depth,9);assert.equal(world.group,'secrets');assert.equal(world.groupOverride,true);
+ assert.equal(world.groupWeight,77);assert.equal(world.preventRecursion,true);assert.equal(world.delayUntilRecursion,true);
+ assert.equal(world.selectiveLogic,1);assert.equal(world.scanDepth,12);assert.equal(world.automationId,'auto-7');
 });
