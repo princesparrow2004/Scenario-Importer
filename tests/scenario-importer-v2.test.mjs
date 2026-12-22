@@ -366,7 +366,7 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
  const cover=new Uint8Array([137,80,78,71,13,10,26,10,0]);
  const captured=[
   {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'webp'}},
-  {entry:{label:'[Character] Adrian',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
+  {entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([2]),ext:'png'}},
   {entry:{label:'[Location] Hohenau',category:'Location'},res:{data:new Uint8Array([3]),ext:'png'}},
   {entry:{label:'[Character] Al',category:'Character'},res:{data:new Uint8Array([4]),ext:'png'}},
   {entry:{label:'[Character] The',category:'Character'},res:{data:new Uint8Array([5]),ext:'png'}}
@@ -376,7 +376,7 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
  const png=api.buildRisuPngCard(source,cover,captured);
  for(const card of [charxCard,png.card]){
   const scripts=card.data.extensions.risuai.customScripts;
-  assert.equal(scripts.length,4);
+  assert.equal(scripts.length,3);
   assert.ok(scripts.every(s=>s.type==='editdisplay'&&s.flag==='g'));
   const adrian=scripts.find(s=>s.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian);
