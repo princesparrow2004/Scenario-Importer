@@ -385,7 +385,11 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.ok(adrian);
   assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
-  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('Al')));
+  const al=scripts.find(s=>s.replaceString.includes('{{raw::Al_Smith}}'));
+  assert.ok(al,'finds the Al portrait script by its generated asset/name');
+  const alRegex=new RegExp(al.findRegex.slice(1,-2));
+  assert.equal('Al'.match(alRegex)?.[0],'Al','Al still matches as a standalone first name');
+  assert.equal('Alice'.match(alRegex),null,'Al does not match inside a longer word');
   assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('The')));
   const regex=new RegExp(adrian.findRegex.slice(1,-2));
   assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
@@ -396,7 +400,6 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.equal((rendered.match(/<img\b/g)||[]).length,1);
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
   assert.equal('<img src="portrait">Adrian'.match(regex),null);
-  assert.equal('Al'.match(new RegExp(scripts.find(s=>s.findRegex.includes('\\bAl\\b')).findRegex.slice(1,-2)))?.[0],'Al');
   assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
  }
 });
@@ -430,6 +433,35 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
   const first=script.findRegex.includes('Adrian')?'Adrian':'Mary';
   const surname=script.findRegex.includes('Adrian')?'Hohenau':'Watson';
   assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
+ }
+});
+
+
+test('RisuAI display regex matches accented and decomposed Latin names without partial short-name matches', () => {
+ const api = createHarness();
+ const cases = [
+  { name: 'José', text: 'José walked in.', expected: true },
+  { name: 'José', text: 'Then José, he said.', expected: true },
+  { name: 'Zoë', text: 'Zoë laughed.', expected: true },
+  { name: 'Álvaro', text: 'Álvaro smiled.', expected: true },
+  { name: 'Ana', text: 'Anaïs arrived.', expected: false },
+  { name: 'Ana', text: 'Ana arrived.', expected: true },
+  { name: 'Inés', text: 'Inés arrived.', expected: true },
+  { name: 'Jose\u0301', text: 'Jose\u0301 walked in.', expected: true }
+ ];
+ for (const item of cases) {
+  const scripts = api.buildRisuScripts(
+   [{ entry: { label: '[Character] ' + item.name, category: 'Character' }, res: { data: new Uint8Array([1]) } }],
+   [item.name.replace(/\s+/g, '_')]
+  );
+  assert.equal(scripts.length, 1, item.name + ' creates one display script');
+  const findRegex = scripts[0].findRegex;
+  const delimiter = findRegex.lastIndexOf('/');
+  const regex = new RegExp(findRegex.slice(1, delimiter), findRegex.slice(delimiter + 1));
+  assert.equal(regex.test(item.text), item.expected, item.name + ': ' + item.text);
+  assert.equal(scripts[0].flag, 'g');
+  assert.ok(findRegex.includes('(?<!<)(?<!>)(?![^<]*>)'), 'retains opening HTML-tag protection');
+  assert.ok(findRegex.includes('(?![^<]*>)'), 'retains closing HTML-tag protection');
  }
 });
 

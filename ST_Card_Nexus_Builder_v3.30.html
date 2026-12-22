@@ -2689,7 +2689,9 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
  const meta = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\']);
  const escapeRegex = value => Array.from(value, ch => meta.has(ch) ? '\\' + ch : ch).join('');
  const scripts = candidates.map(({ fullName, firstName, assetName }) => {
-  const alternatives = '\\b' + escapeRegex(fullName) + '\\b|\\b' + escapeRegex(firstName) + '\\b';
+  const latinWord = '[A-Za-z0-9_\\u00C0-\\u024F\\u0300-\\u036F]';
+  const alternatives =
+   '(?<!' + latinWord + ')' + escapeRegex(fullName) + '(?!' + latinWord + ')|(?<!' + latinWord + ')' + escapeRegex(firstName) + '(?!' + latinWord + ')';
   const pattern = '(?<!<)(?<!>)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
   const safeAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return { findRegex: '/' + pattern + '/g', replaceString: '<img src="{{raw::' + safeAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1', type: 'editdisplay', flag: 'g' };
