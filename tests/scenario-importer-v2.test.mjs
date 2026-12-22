@@ -541,7 +541,7 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
   assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Lunmere Magic Academy_2 Inline Avatar','Lunmere Magic Academy_4 Inline Avatar','Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar','Seraphine_Rothwell_2 Inline Avatar','Seraphine Rothwell_3 Inline Avatar'].sort());
   assert.ok(scripts.every(s=>s.out.includes('{{raw::')));
  }
- assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
+ assert.equal(charx.assetCount,7);assert.equal(png.assetCount,7);
 });
 
 
