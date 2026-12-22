@@ -2695,14 +2695,12 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
   const key=fullName.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase();if(seen.has(key))continue;seen.add(key);
   candidates.push({fullName,firstName:fullName.split(/\s+/)[0],assetName});
  }
- const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\','/']);
+ const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\']);
  const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
-  const word='[A-Za-z0-9_\\u00C0-\\u024F\\u0300-\\u036F]';
-  const alternatives=[fullName,firstName].sort((a,b)=>b.length-a.length).map(name=>'(?<!'+word+')'+escapeRegex(name)+'(?!'+word+')');
-  const pattern='/(?<!<)(?<!>)(?![^<]*>)(?:'+alternatives.join('|')+')/g';
+  const pattern='(\\['+escapeRegex(fullName)+'\\]|\\['+escapeRegex(firstName)+'\\]|\\b'+escapeRegex(fullName)+'\\b|\\b'+escapeRegex(firstName)+'\\b)(?![^<]*>)';
   const safeAsset=assetName.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const replacementHtml='<img src="{{raw::'+safeAsset+'}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$&';
+  const replacementHtml='<span><img src="{{raw::'+safeAsset+'}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>';
   return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'g',ableFlag:false};
  });
  return scripts.sort((a,b)=>b.in.length-a.in.length);

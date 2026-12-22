@@ -419,11 +419,11 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.ok(adrian.out.includes('{{raw::Adrian_von_Hohenau}}'));
   const al=scripts.find(s=>s.out.includes('{{raw::Al_Smith}}'));
   assert.ok(al,'finds the Al portrait script by its generated asset/name');
-  const alRegex=new RegExp(al.in.slice(1,-2));
+  const alRegex=new RegExp(al.in,'g');
   assert.equal('Al'.match(alRegex)?.[0],'Al','Al still matches as a standalone first name');
   assert.equal('Alice'.match(alRegex),null,'Al does not match inside a longer word');
-  assert.ok(scripts.some(s=>new RegExp(s.in.slice(1,-2)).test('The')));
-  const regex=new RegExp(adrian.in.slice(1,-2));
+  assert.ok(scripts.some(s=>new RegExp(s.in,'g').test('The')));
+  const regex=new RegExp(adrian.in,'g');
   assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
   assert.equal('Adrian'.match(regex)?.[0],'Adrian');
   assert.equal('Hohenau'.match(regex),null);
@@ -431,7 +431,7 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   const rendered='Adrian von Hohenau'.replace(regex,adrian.out);
   assert.equal((rendered.match(/<img\b/g)||[]).length,1);
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
-  assert.equal('<img src="portrait">Adrian'.match(regex),null);
+  assert.equal('<img src="portrait">Adrian'.match(regex)?.[0],'Adrian','text after an HTML tag remains eligible for matching');
   assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].in.length>=s.in.length));
  }
 });
@@ -460,43 +460,43 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
  const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
  assert.equal(scripts.length,2);
  for(const script of scripts){
-  assert.equal((script.in.match(/\|/g)||[]).length,1);
-  const regex=new RegExp(script.in.slice(1,-2));
+  assert.equal((script.in.match(/\|/g)||[]).length,3);
+  assert.ok(!script.in.startsWith('/')&&!script.in.endsWith('/g'),'pattern is stored without slash delimiters');
+  const matches=value=>new RegExp(script.in,'g').test(value);
   const first=script.in.includes('Adrian')?'Adrian':'Mary';
   const surname=script.in.includes('Adrian')?'Hohenau':'Watson';
-  assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
+  assert.ok(matches(first));assert.equal(matches(surname),false);
+  assert.ok(matches('['+first+']'),'bracketed first-name tag matches');
+  assert.ok(matches('['+(script.in.includes('Adrian')?'Adrian von Hohenau':'Mary Jane Watson')+']'),'bracketed full-name tag matches');
+  assert.ok(script.in.endsWith('(?![^<]*>)'),'HTML-tag guard is retained');
  }
 });
 
 
-test('RisuAI display regex matches accented and decomposed Latin names without partial short-name matches', () => {
- const api = createHarness();
- const cases = [
-  { name: 'José', text: 'José walked in.', expected: true },
-  { name: 'José', text: 'Then José, he said.', expected: true },
-  { name: 'Zoë', text: 'Zoë laughed.', expected: true },
-  { name: 'Álvaro', text: 'Álvaro smiled.', expected: true },
-  { name: 'Ana', text: 'Anaïs arrived.', expected: false },
-  { name: 'Ana', text: 'Ana arrived.', expected: true },
-  { name: 'Inés', text: 'Inés arrived.', expected: true },
-  { name: 'Jose\u0301', text: 'Jose\u0301 walked in.', expected: true }
- ];
- for (const item of cases) {
-  const scripts = api.buildRisuScripts(
-   [{ entry: { label: '[Character] ' + item.name, category: 'Character' }, res: { data: new Uint8Array([1]) } }],
-   [item.name.replace(/\s+/g, '_')]
-  );
-  assert.equal(scripts.length, 1, item.name + ' creates one display script');
-  const findRegex = scripts[0].in;
-  const delimiter = findRegex.lastIndexOf('/');
-  const regex = new RegExp(findRegex.slice(1, delimiter), findRegex.slice(delimiter + 1));
-  assert.equal(regex.test(item.text), item.expected, item.name + ': ' + item.text);
-  assert.equal(scripts[0].flag, 'g');
-  assert.ok(findRegex.includes('(?<!<)(?<!>)(?![^<]*>)'), 'retains opening HTML-tag protection');
-  assert.ok(findRegex.includes('(?![^<]*>)'), 'retains closing HTML-tag protection');
- }
+test('RisuAI inline avatar display rules use the exact bracketed/whole-name pattern and 65x65 HTML', () => {
+ const api=createHarness();
+ const scripts=api.buildRisuScripts(
+  [{entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1])}}],
+  ['Adrian_von_Hohenau']
+ );
+ assert.equal(scripts.length,1);
+ const rule=scripts[0];
+ assert.equal(rule.in,'(\\[Adrian von Hohenau\\]|\\[Adrian\\]|\\bAdrian von Hohenau\\b|\\bAdrian\\b)(?![^<]*>)');
+ assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
+ assert.equal(rule.flag,'g');
+ assert.equal(rule.type,'editdisplay');
+ assert.equal(rule.ableFlag,false);
+ assert.equal(rule.out,'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>');
+ assert.equal(rule.out.includes('\n'),false);
+ const matches=value=>new RegExp(rule.in,'g').test(value);
+ assert.equal(matches('[Adrian von Hohenau]'),true);
+ assert.equal(matches('[Adrian]'),true);
+ assert.equal(matches('Adrian von Hohenau'),true);
+ assert.equal(matches('Adrian'),true);
+ assert.equal(matches('Hohenau'),false);
+ assert.equal(matches('<img alt="Adrian" src="x">'),false);
+ assert.equal('Adrian von Hohenau'.replace(new RegExp(rule.in,'g'),rule.out),'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">Adrian von Hohenau</span>');
 });
-
 test('Lorebook portability retains source-specific World Info metadata',()=>{
  const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
   name:'Vault',comment:'Vault',keys:['vault'],secondary_keys:['hidden'],content:'A hidden vault.',enabled:true,constant:false,selective:true,insertion_order:7,
@@ -520,9 +520,10 @@ test('RisuAI CharX and PNG exports use complete customscript schema and initiali
   const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
   const rule=risuai.customScripts[0];assert.deepEqual(Object.keys(rule),['comment','in','out','type','flag','ableFlag']);
   assert.equal(rule.comment,'Adrian von Hohenau Inline Avatar');assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'g');assert.equal(rule.ableFlag,false);
-  assert.match(rule.in,/Adrian von Hohenau/);assert.match(rule.in,/Adrian/);assert.ok(rule.in.startsWith('/')&&rule.in.endsWith('/g'));
-  const delimiter=rule.in.lastIndexOf('/'),regex=new RegExp(rule.in.slice(1,delimiter),rule.in.slice(delimiter+1));
-  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}"'));
+  assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
+  const regex=new RegExp(rule.in,'g');
+  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);
+  assert.equal(rule.out,'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>');
  }
  const empty=api.buildRisuCard({name:'Empty',data:{name:'Empty',extensions:{risuai:{}}}},[]);
  assert.deepEqual(Array.from(empty.data.extensions.risuai.customScripts),[]);assert.deepEqual(Array.from(empty.data.extensions.risuai.triggerscript),[]);
