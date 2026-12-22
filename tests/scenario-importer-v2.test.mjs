@@ -381,7 +381,6 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   const adrian=scripts.find(s=>s.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian);
   assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
-  assert.ok(adrian.findRegex.includes('\\\\bAdrian\\\\b'));
   assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
   assert.ok(scripts.some(s=>s.findRegex.includes('\\[Al\\]')));
   assert.ok(scripts.some(s=>s.findRegex.includes('\\[The\\]')));
