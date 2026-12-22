@@ -2708,7 +2708,7 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
   const alternatives = firstIsSafe
    ? fullAlternative + '|\\b' + escapeRegex(firstName) + '\\b'
    : fullAlternative + '|\\[' + escapeRegex(firstName) + '\\]';
-  const pattern = '(?<!<)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
+  const pattern = '(?<!<)(?<!>)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
   const escapedAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   scripts.push({
    findRegex: '/' + pattern + '/g',
