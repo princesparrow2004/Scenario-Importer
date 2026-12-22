@@ -61,6 +61,9 @@ function createHarness() {
       buildZip: buildStoredZip,
       buildIcaManifest: buildIcaPackageManifest,
       buildAventura(options) { return buildAventuraStoryExport(options || {}); },
+      buildRisuCard(card, assets) { return buildRisuAICharacterCardV3(card, assets); },
+      buildRisuCharXFiles(card, cover, assets) { return buildRisuAICharXFiles(card, cover, assets); },
+      buildRisuPngCard(card, cover, assets) { return buildRisuAIPngCardBytes(card, cover, assets); },
       bytesToBase64: aventuraBytesToBase64
     };
   `;
@@ -323,4 +326,37 @@ test('Aventura portrait selection prefers the default avatar over intimacy alter
   });
   assert.equal(avt.characters.length, 1);
   assert.equal(avt.characters[0].portrait, 'data:image/webp;base64,AQ==');
+});
+
+test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantics',()=>{
+ const api=createHarness(),source={name:'Risu Test',data:{name:'Risu Test',description:'Description',personality:'Personality',scenario:'Scenario',
+ first_mes:'Hello',mes_example:'Example',creator_notes:'Notes',system_prompt:'System',post_history_instructions:'Post history',
+ alternate_greetings:['Hi again'],tags:['test'],character_book:{name:'Test Lore',scan_depth:33,token_budget:777,recursive_scanning:true,
+ entries:[{name:'Hidden door',comment:'[Location] Hidden door',keys:['door','gate'],secondary_keys:['secret'],content:'A hidden entrance.',
+ enabled:false,constant:true,selective:true,insertion_order:143,case_sensitive:true,extensions:{custom:'kept'}}]},
+ extensions:{custom_extension:{preserved:true}}}};
+ const card=api.buildRisuCard(source,[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}]);
+ assert.equal(card.spec,'chara_card_v3');assert.equal(card.spec_version,'3.0');assert.equal(card.data.character_book.entries.length,1);
+ const lore=card.data.character_book.entries[0];assert.deepEqual(Array.from(lore.keys),['door','gate']);assert.deepEqual(Array.from(lore.secondary_keys),['secret']);
+ assert.equal(lore.enabled,false);assert.equal(lore.constant,true);assert.equal(lore.insertion_order,143);assert.equal(lore.case_sensitive,true);
+ assert.equal(lore.extensions.custom,'kept');assert.equal(card.data.extensions.custom_extension.preserved,true);
+ assert.equal(card.data.first_mes,'Hello');assert.equal(card.data.assets[0].uri,'ccdefault:');
+});
+test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and captured ICA assets',()=>{
+ const api=createHarness(),source={name:'CharX Test',data:{name:'CharX Test',first_mes:'Start',character_book:{entries:[{name:'Entry',keys:['key'],content:'Lore',enabled:true}]}}};
+ const cover=new Uint8Array([137,80,78,71,13,10,26,10,0]);
+ const captured=[{entry:{label:'[Character] Mira'},res:{data:new Uint8Array([1,2,3]),ext:'webp'}}];
+ const built=api.buildRisuCharXFiles(source,cover,captured),names=built.files.map(file=>file.name);
+ assert.ok(names.includes('card.json'));assert.ok(names.includes('assets/icon/image/main.png'));assert.ok(names.includes('assets/other/image/Mira.webp'));
+ assert.ok(names.includes('x_meta/Mira.json'));assert.ok(names.includes('lorebook.json'));assert.ok(names.includes('manifest.json'));
+ const card=JSON.parse(new TextDecoder().decode(built.files.find(file=>file.name==='card.json').data));
+ assert.equal(card.spec,'chara_card_v3');assert.equal(card.data.character_book.entries[0].content,'Lore');
+ assert.equal(card.data.assets[1].uri,'embeded://assets/other/image/Mira.webp');assert.equal(built.assetCount,2);
+});
+test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded assets',()=>{
+ const api=createHarness(),source={name:'PNG Test',data:{name:'PNG Test',character_book:{entries:[]}}};
+ const png=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,73,69,78,68,174,66,96,130]);
+ const built=api.buildRisuPngCard(source,png,[{entry:{label:'Portrait'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
+ const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(text.includes('chara-ext-asset_1'));
+ assert.equal(built.card.data.assets[1].uri,'__asset:1');
 });

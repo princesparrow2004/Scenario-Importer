@@ -110,6 +110,8 @@
     <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: Standard + Master + NIF + assets)</button>
     <button id="icaOnlyZipBtn" class="utility" disabled>Download ICA-Only ZIP (character + intimacy portraits)</button>
     <button id="aventuraBtn" class="utility" disabled>Export for Aventura (.avt: story + lorebook + portraits)</button>
+    <button id="risuCharxBtn" class="utility" disabled>Download RisuAI CharX ZIP (.charx: CCv3 + Lorebook + ICA assets)</button>
+    <button id="risuPngBtn" class="utility" disabled>Download RisuAI PNG Card (CCv3 + embedded assets)</button>
     <div class="btn-grid">
       <button id="jsonCardBtn" class="utility" disabled>Download Standard V2 Card (.json)</button>
       <button id="masterJsonBtn" class="utility" disabled>Download Master V2 Card (.json)</button>
@@ -144,6 +146,8 @@ const nexusBtn = document.getElementById('nexusBtn');
 const zipBtn = document.getElementById('zipBtn');
 const icaOnlyZipBtn = document.getElementById('icaOnlyZipBtn');
 const aventuraBtn = document.getElementById('aventuraBtn');
+const risuCharxBtn = document.getElementById('risuCharxBtn');
+const risuPngBtn = document.getElementById('risuPngBtn');
 let zipOutputMode = 'complete';
 icaOnlyZipBtn.addEventListener('click', () => {
   if (zipRunning) return;
@@ -1341,7 +1345,7 @@ function updateCombinedPreview() {
   const recordCount = nifData.document.records.length;
   const recordsByType = nifData.document.records.reduce((counts, record) => { counts[record.type] = (counts[record.type] || 0) + 1; return counts; }, {});
   const recordSummary = Object.entries(recordsByType).map(([type, count]) => `${type}: ${count}`).join(' | ') || 'No canonical records';
-  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false; aventuraBtn.disabled = false;
+  convertBtn.disabled = false; jsonCardBtn.disabled = false; masterPngBtn.disabled = false; masterJsonBtn.disabled = false; nexusBtn.disabled = false; aventuraBtn.disabled = false; risuCharxBtn.disabled = false; risuPngBtn.disabled = false;
   if (!zipRunning) zipBtn.disabled = false;
   lorebookBtn.disabled = Object.keys(previewCard.data.character_book?.entries || {}).length === 0;
   statusEl.style.color = '#60a5fa';
@@ -2663,6 +2667,102 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
   };
 }
 
+
+function buildRisuAICharacterCardV3(cardV2, assets = []) {
+ const source=cardV2?.data||{}, book=source.character_book||{};
+ const entries=Array.isArray(book.entries)?book.entries.map((e,i)=>({
+  keys:Array.isArray(e.keys)?e.keys.map(String):[],secondary_keys:Array.isArray(e.secondary_keys)?e.secondary_keys.map(String):undefined,
+  content:String(e.content||''),extensions:e.extensions&&typeof e.extensions==='object'?JSON.parse(JSON.stringify(e.extensions)):{},
+  enabled:e.enabled!==false,insertion_order:Number.isFinite(Number(e.insertion_order))?Number(e.insertion_order):100+i,
+  constant:Boolean(e.constant),selective:Boolean(e.selective),name:String(e.name||e.comment||`Lore ${i+1}`),
+  comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
+ })): [];
+ const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
+ extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:''};
+ const data={
+  name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
+  scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
+  creator_notes:String(source.creator_notes||cardV2?.creatorcomment||''),system_prompt:String(source.system_prompt||''),
+  post_history_instructions:String(source.post_history_instructions||''),
+  alternate_greetings:Array.isArray(source.alternate_greetings)?source.alternate_greetings.map(String):[],
+  character_book:{name:String(book.name||`${source.name||'Scenario'} Lorebook`),description:String(book.description||'Imported scenario lorebook'),
+   scan_depth:Number.isFinite(Number(book.scan_depth))?Number(book.scan_depth):50,
+   token_budget:Number.isFinite(Number(book.token_budget))?Number(book.token_budget):2048,
+   recursive_scanning:Boolean(book.recursive_scanning),extensions:book.extensions&&typeof book.extensions==='object'?JSON.parse(JSON.stringify(book.extensions)):{},entries},
+  tags:Array.isArray(source.tags)?source.tags.map(String):[],creator:String(source.creator||'Scenario Importer'),
+  character_version:String(source.character_version||'1.0'),extensions,group_only_greetings:[],nickname:'',source:[],creation_date:0,
+  modification_date:Math.floor(Date.now()/1000),assets:JSON.parse(JSON.stringify(assets))
+ };
+ return {spec:'chara_card_v3',spec_version:'3.0',data};
+}
+function risuSafeAssetName(value,fallback){
+ const name=String(value||fallback||'asset').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80);
+ return name||fallback||'asset';
+}
+function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
+ if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI CharX export requires a cover image.');
+ const files=[],used=new Set(['main']),assets=[{type:'icon',uri:'embeded://assets/icon/image/main.png',name:'main',ext:'png'}];
+ files.push({name:'assets/icon/image/main.png',data:coverBytes});
+ files.push({name:'x_meta/main.json',data:new TextEncoder().encode(JSON.stringify({type:'PNG'},null,2))});
+ const manifestAssets=[{path:'assets/icon/image/main.png',type:'icon',name:'main',ext:'png'}];
+ for(let i=0;i<capturedAssets.length;i++){
+  const item=capturedAssets[i],res=item?.res;if(!(res?.data instanceof Uint8Array)||!res.data.length)continue;
+  const rawLabel=String(item.entry?.label||`scenario_asset_${i+1}`);
+  const base=risuSafeAssetName(rawLabel.replace(/^\s*\[[^\]]+\]\s*/,'').replace(/^.*?:\s*/,''),`asset_${i+1}`);
+  let unique=base,suffix=2;while(used.has(unique.toLowerCase()))unique=`${base}_${suffix++}`;used.add(unique.toLowerCase());
+  const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png';
+  const path=`assets/other/image/${unique}.${ext}`;
+  assets.push({type:'x-risu-asset',uri:`embeded://${path}`,name:unique,ext});
+  files.push({name:path,data:res.data});
+  files.push({name:`x_meta/${unique}.json`,data:new TextEncoder().encode(JSON.stringify({type:ext.toUpperCase()},null,2))});
+  manifestAssets.push({path,type:'x-risu-asset',name:unique,ext,label:rawLabel});
+ }
+ const card=buildRisuAICharacterCardV3(cardV2,assets),book=card.data.character_book;
+ files.unshift({name:'card.json',data:new TextEncoder().encode(JSON.stringify(card,null,2))});
+ files.push({name:'lorebook.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-character-book-companion',formatVersion:1,
+  note:'The importable Lorebook is embedded in card.json at data.character_book.entries.',character_book:book},null,2))});
+ files.push({name:'manifest.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-charx',formatVersion:1,card:'card.json',
+  lorebook:'card.json#data.character_book',assetCount:manifestAssets.length,assets:manifestAssets},null,2))});
+ files.push({name:'README.txt',data:new TextEncoder().encode('RisuAI CharX character package. Import this .charx file into RisuAI.\n'+
+  'card.json is a Character Card V3 document. Its character_book contains the converted Lorebook entries.\n'+
+  'The assets/ folder contains the cover and captured scenario images. x_meta/ contains image type metadata.\n'+
+  'The companion lorebook.json is for inspection; the importable Lorebook is embedded in card.json.\n')});
+ return {files,card,assetCount:manifestAssets.length,loreCount:book.entries.length};
+}
+function insertRisuPngTextChunk(pngBytes,keyword,value){
+ const keyBytes=new TextEncoder().encode(String(keyword)),valueBytes=new TextEncoder().encode(String(value));
+ const chunkData=new Uint8Array(keyBytes.length+1+valueBytes.length);chunkData.set(keyBytes,0);chunkData[keyBytes.length]=0;chunkData.set(valueBytes,keyBytes.length+1);
+ const chunkType=new TextEncoder().encode('tEXt'),crcInput=new Uint8Array(4+chunkData.length);crcInput.set(chunkType,0);crcInput.set(chunkData,4);
+ const chunk=new Uint8Array(12+chunkData.length),view=new DataView(chunk.buffer);view.setUint32(0,chunkData.length,false);
+ chunk.set(chunkType,4);chunk.set(chunkData,8);view.setUint32(8+chunkData.length,crc32(crcInput),false);
+ const at=findIendOffset(pngBytes),out=new Uint8Array(pngBytes.length+chunk.length);out.set(pngBytes.subarray(0,at),0);
+ out.set(chunk,at);out.set(pngBytes.subarray(at),at+chunk.length);return out;
+}
+function buildRisuAIPngCardBytes(cardV2,coverBytes,capturedAssets=[]){
+ if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI PNG export requires a cover image.');
+ const descriptors=[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}],embedded=[];
+ for(const item of capturedAssets){
+  const res=item?.res;if(!(res?.data instanceof Uint8Array)||!res.data.length)continue;
+  const index=embedded.length+1,rawLabel=String(item.entry?.label||`scenario_asset_${index}`);
+  const name=risuSafeAssetName(rawLabel.replace(/^\s*\[[^\]]+\]\s*/,'').replace(/^.*?:\s*/,''),`asset_${index}`);
+  const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png';
+  descriptors.push({type:'x-risu-asset',uri:`__asset:${index}`,name,ext});embedded.push({index,data:res.data});
+ }
+ const card=buildRisuAICharacterCardV3(cardV2,descriptors);
+ let png=embedCcv3InPng(new Uint8Array(coverBytes),utf8ToBase64(JSON.stringify(card)));
+ for(const asset of embedded)png=insertRisuPngTextChunk(png,`chara-ext-asset_${asset.index}`,aventuraBytesToBase64(asset.data));
+ return {bytes:png,card,assetCount:descriptors.length};
+}
+async function captureRisuAIAssets(){
+ const entries=[...detectedImageEntries],results=new Array(entries.length);let next=0,completed=0,captured=0;
+ const worker=async()=>{while(true){const index=next++;if(index>=entries.length)break;
+  try{const res=await fetchImageAsCompactWebpBytes(entries[index].url);if(res){results[index]={entry:entries[index],res};captured++;}}
+  catch(error){console.warn('RisuAI asset capture skipped:',entries[index]?.url,error);}
+  completed++;statusEl.style.color='#a5b4fc';statusEl.textContent=`⏳ Preparing RisuAI export: ${completed}/${entries.length} images checked, ${captured} captured...`;
+ }};
+ await Promise.all(Array.from({length:Math.min(3,entries.length)},worker));return results.filter(Boolean);
+}
+
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -2996,8 +3096,35 @@ zipBtn.addEventListener('click', async () => {
     zipRunning = false; zipStopRequested = false;
     zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
     zipOutputMode = 'complete';
-    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; aventuraBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
+    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; aventuraBtn.disabled = !loadedJson; risuCharxBtn.disabled = !loadedJson; risuPngBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
   }
+});
+
+risuCharxBtn.addEventListener('click',async()=>{
+ if(!loadedJson||risuCharxBtn.disabled)return;risuCharxBtn.disabled=true;risuPngBtn.disabled=true;
+ const original=risuCharxBtn.textContent;risuCharxBtn.textContent='⏳ Building RisuAI CharX package...';
+ try{
+  const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
+  const {bytes:coverBytes,coverSource}=await buildPngBytes(coverUrlInput.value.trim(),cardV2.name);
+  const captured=await captureRisuAIAssets(),built=buildRisuAICharXFiles(cardV2,coverBytes,captured);
+  const blob=buildStoredZip(built.files),filename=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI.charx`;
+  triggerDownload(blob,filename);statusEl.style.color='#34d399';
+  statusEl.textContent=`✅ Downloaded RisuAI CharX: ${filename}\n• Character Card V3: included\n• Lorebook entries: ${built.loreCount} embedded in card.json\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}\n• Total assets: ${built.assetCount}`;
+ }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI CharX: '+err.message;}
+ finally{risuCharxBtn.disabled=!loadedJson;risuPngBtn.disabled=!loadedJson;risuCharxBtn.textContent=original;}
+});
+risuPngBtn.addEventListener('click',async()=>{
+ if(!loadedJson||risuPngBtn.disabled)return;risuPngBtn.disabled=true;risuCharxBtn.disabled=true;
+ const original=risuPngBtn.textContent;risuPngBtn.textContent='⏳ Building RisuAI CCv3 PNG...';
+ try{
+  const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
+  const {bytes:coverBytes,coverSource}=await buildPngBytes(coverUrlInput.value.trim(),cardV2.name);
+  const captured=await captureRisuAIAssets(),built=buildRisuAIPngCardBytes(cardV2,coverBytes,captured);
+  const filename=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI_Card_V3.png`;
+  triggerDownload(new Blob([built.bytes],{type:'image/png'}),filename);statusEl.style.color='#34d399';
+  statusEl.textContent=`✅ Downloaded RisuAI CCv3 PNG: ${filename}\n• Lorebook entries: ${built.card.data.character_book.entries.length}\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}`;
+ }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI PNG: '+err.message;}
+ finally{risuPngBtn.disabled=!loadedJson;risuCharxBtn.disabled=!loadedJson;risuPngBtn.textContent=original;}
 });
 </script>
 </body>
