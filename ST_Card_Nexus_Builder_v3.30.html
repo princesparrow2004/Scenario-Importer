@@ -2410,6 +2410,8 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
     : ['Imported'];
 
   const creator = apiMain.author?.username || apiMain.creator_name || apiMain.creator || apiMain.user__username || 'Imported';
+  const sourceLorebookConfig = [apiMain.lorebook, apiMain.world_info, apiMain.worldInfo, loadedJson?.lorebook, loadedJson?.world_info, loadedJson?.worldInfo]
+    .find(value => value && typeof value === 'object' && !Array.isArray(value)) || {};
 
   const dataBlock = {
     name: name,
@@ -2434,7 +2436,7 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
       description: `Imported world info for ${name}`,
       scan_depth: 50,
       token_budget: 8192,
-      recursive_scanning: true,
+      recursive_scanning: sourceLorebookConfig.recursive_scanning ?? sourceLorebookConfig.recursiveScanning ?? true,
       extensions: {},
       entries: bookEntries
     };
