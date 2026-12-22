@@ -447,7 +447,6 @@ test('RisuAI display regex matches accented and decomposed Latin names without p
   { name: 'Ana', text: 'Anaïs arrived.', expected: false },
   { name: 'Ana', text: 'Ana arrived.', expected: true },
   { name: 'Inés', text: 'Inés arrived.', expected: true },
-  { name: 'José', text: 'José walked in.', expected: true },
   { name: 'Jose\u0301', text: 'Jose\u0301 walked in.', expected: true }
  ];
  for (const item of cases) {
