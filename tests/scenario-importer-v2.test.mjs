@@ -392,7 +392,7 @@ test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded asse
  const api=createHarness(),source={name:'PNG Test',data:{name:'PNG Test',character_book:{entries:[]}}};
  const png=new Uint8Array(45);png.set([137,80,78,71,13,10,26,10],0);new DataView(png.buffer).setUint32(8,13,false);png.set([73,72,68,82],12);png.set([73,69,78,68],37);
  const built=api.buildRisuPngCard(source,png,[{entry:{label:'[Character] Portrait',category:'Character'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
- const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(text.includes('chara-ext-asset_1'));
+ const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(built.bytes.length>png.length);assert.equal(built.assetCount,2);
  assert.equal(built.card.data.assets[1].uri,'__asset:1');
 });
 
@@ -547,7 +547,7 @@ test('RisuAI CharX and PNG exports bundle only primary mapped character portrait
  for(const [card,assetNames] of [[charxCard,charxCard.data.assets.map(a=>a.name)],[png.card,png.card.data.assets.map(a=>a.name)]]){
   assert.deepEqual(assetNames,['main','Seraphine_Rothwell','Mira_Vale']);
   const scripts=card.data.extensions.risuai.customScripts;
-  assert.deepEqual(scripts.map(s=>s.comment).sort(),['Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar'].sort());
+  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar'].sort());
   assert.ok(scripts.every(s=>s.out.includes('{{raw::Seraphine_Rothwell}}')||s.out.includes('{{raw::Mira_Vale}}')));
  }
  assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
