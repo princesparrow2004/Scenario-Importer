@@ -455,7 +455,7 @@ test('RisuAI display rules match only bracketed speaker tags at line starts',()=
  const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
  assert.equal(scripts.length,2);
  for(const rule of scripts){
-  assert.equal((rule.in.match(/\\|/g)||[]).length,1);
+  assert.equal(rule.in.split('|').length,2);
   assert.ok(rule.in.startsWith('^('));
   assert.equal(rule.flag,'gm');assert.equal(rule.ableFlag,true);
   const first=rule.in.includes('Adrian')?'Adrian':'Mary';
