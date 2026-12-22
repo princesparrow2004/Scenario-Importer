@@ -2677,7 +2677,7 @@ const RISU_COMMON_FIRST_NAMES = new Set((
  'amy sarah emily samantha jessica ashley amanda melissa deborah laura rebecca michelle kimberly lisa'
 ).split(/\s+/));
 function buildRisuAICustomScripts(capturedAssets, assetNames) {
- const scripts = [];
+ const candidates = [], seenNames = new Set(), firstNameCounts = new Map();
  for (let i = 0; i < capturedAssets.length; i++) {
   const item = capturedAssets[i], entry = item?.entry || {};
   const category = String(entry.category || (String(entry.label || '').match(/^\s*\[([^\]]+)\]/)?.[1] || '')).trim().toLowerCase();
@@ -2685,16 +2685,29 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
   const rawLabel = String(entry.label || '').trim();
   const fullName = rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').replace(/^.*?:\s*/, '').trim();
   if (!fullName || /^(cover|scenario cover|lore image|page image)$/i.test(fullName)) continue;
-  const firstName = fullName.split(/\s+/)[0];
   const assetName = String(assetNames[i] || '').trim();
-  if (!assetName || !firstName) continue;
-  const escapeRegex = value => value.replace(/[.*+?^\${}()|[\]\\]/g, '\\function buildRisuAICharacterCardV3(cardV2, assets = []) {');
+  if (!assetName) continue;
+  const normalized = fullName.toLocaleLowerCase();
+  if (seenNames.has(normalized)) continue;
+  seenNames.add(normalized);
+  const firstName = fullName.split(/\s+/)[0];
+  candidates.push({ fullName, firstName, assetName });
+  firstNameCounts.set(firstName.toLocaleLowerCase(), (firstNameCounts.get(firstName.toLocaleLowerCase()) || 0) + 1);
+ }
+ const scripts = [];
+ for (const candidate of candidates) {
+  const { fullName, firstName, assetName } = candidate;
+  const escapeRegex = value => value.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
   const safeFullName = escapeRegex(fullName);
-  const firstIsSafe = firstName.length >= 3 && !RISU_COMMON_FIRST_NAMES.has(firstName.toLowerCase());
+  const firstIsSafe = firstName.length >= 3 && !RISU_COMMON_FIRST_NAMES.has(firstName.toLowerCase())
+   && firstNameCounts.get(firstName.toLowerCase()) === 1;
+  // Ambiguous first names are intentionally omitted: otherwise two portraits would
+  // compete for the same token. Single-token names also must not match the start
+  // of a longer full name belonging to another character.
+  const fullAlternative = '\\b' + safeFullName + '\\b' + (fullName.split(/\s+/).length === 1 ? '(?!\\s+\\w)' : '');
   const alternatives = firstIsSafe
-   ? '\\b' + safeFullName + '\\b|\\b' + escapeRegex(firstName) + '\\b'
-   : '\\b' + safeFullName + '\\b|\\[' + escapeRegex(firstName) + '\\]';
-  // Fixed-width lookbehind plus forward HTML-tag guards; variable-width lookbehind is not valid JavaScript.
+   ? fullAlternative + '|\\b' + escapeRegex(firstName) + '\\b'
+   : fullAlternative + '|\\[' + escapeRegex(firstName) + '\\]';
   const pattern = '(?<!<)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
   const escapedAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   scripts.push({
@@ -2704,8 +2717,7 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
    flag: 'g'
   });
  }
- const getLength = script => script.findRegex.length;
- return scripts.sort((a, b) => getLength(b) - getLength(a));
+ return scripts.sort((a, b) => b.findRegex.length - a.findRegex.length);
 }
 
 function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
