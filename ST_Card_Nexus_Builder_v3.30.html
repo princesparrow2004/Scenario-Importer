@@ -2422,12 +2422,12 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
     mes_example: mesExample,
     creator_notes: creatorNotes,
     system_prompt: systemPrompt,
-    post_history_instructions: embedAutoAvatarRegex && autoScoped.scripts.length > 1 && !(postHistory || '').includes('[Intimacy:') ? [postHistory, autoScoped.intimacyCue].filter(Boolean).join('\n\n') : postHistory,
+    post_history_instructions: embedAutoAvatarRegex && autoScoped.scripts.length > 2 && !(postHistory || '').includes('[Intimacy:') ? [postHistory, autoScoped.intimacyCue].filter(Boolean).join('\n\n') : postHistory,
     alternate_greetings: altGreetings,
     tags: tags,
     creator: creator,
     character_version: '1.0',
-        extensions: embedAutoAvatarRegex && autoScoped.scripts.length > 1 ? { regex_scripts: autoScoped.scripts } : {}
+        extensions: embedAutoAvatarRegex && autoScoped.scripts.length > 2 ? { regex_scripts: autoScoped.scripts } : {}
   };
 
   if (bookEntries.length > 0) {
