@@ -62,6 +62,7 @@ function createHarness() {
       buildIcaManifest: buildIcaPackageManifest,
       validateIcaFiles: validateIcaPackageFiles,
       buildRisuScripts: buildRisuAICustomScripts,
+      toWorldInfo: toStandaloneWorldInfo,
       buildAventura(options) { return buildAventuraStoryExport(options || {}); },
       buildRisuCard(card, assets) { return buildRisuAICharacterCardV3(card, assets); },
       buildRisuCharXFiles(card, cover, assets) { return buildRisuAICharXFiles(card, cover, assets); },
@@ -384,8 +385,8 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.ok(adrian);
   assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
   assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
-  assert.ok(scripts.some(s=>s.findRegex.includes('\\[Al\\]')));
-  assert.ok(scripts.some(s=>s.findRegex.includes('\\[The\\]')));
+  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('Al')));
+  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('The')));
   const regex=new RegExp(adrian.findRegex.slice(1,-2));
   assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
   assert.equal('Adrian'.match(regex)?.[0],'Adrian');
@@ -430,4 +431,18 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
   const surname=script.findRegex.includes('Adrian')?'Hohenau':'Watson';
   assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
  }
+});
+
+test('Lorebook portability retains source-specific World Info metadata',()=>{
+ const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
+  name:'Vault',comment:'Vault',keys:['vault'],secondary_keys:['hidden'],content:'A hidden vault.',enabled:true,constant:false,selective:true,insertion_order:7,
+  extensions:{source_entry:{probability:42,useProbability:false,depth:9,group:'secrets',groupOverride:true,groupWeight:77,preventRecursion:true,delayUntilRecursion:true,selectiveLogic:1,scanDepth:12,automationId:'auto-7'}}
+ }]}}};
+ const book=api.buildRisuCard(card,[]).data.character_book;
+ const world=api.toWorldInfo(book).entries['0'];
+ assert.deepEqual(world.key,['vault']);assert.deepEqual(world.keysecondary,['hidden']);
+ assert.equal(world.order,7);assert.equal(world.probability,42);assert.equal(world.useProbability,false);
+ assert.equal(world.depth,9);assert.equal(world.group,'secrets');assert.equal(world.groupOverride,true);
+ assert.equal(world.groupWeight,77);assert.equal(world.preventRecursion,true);assert.equal(world.delayUntilRecursion,true);
+ assert.equal(world.selectiveLogic,1);assert.equal(world.scanDepth,12);assert.equal(world.automationId,'auto-7');
 });
