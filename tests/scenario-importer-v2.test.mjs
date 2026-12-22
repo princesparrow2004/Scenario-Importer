@@ -483,7 +483,7 @@ test('RisuAI inline avatar rules emit HTML and anchor bracketed tags only',()=>{
  assert.equal(new RegExp(rule.in,rule.flag).test('[Adrian]'),true);
  assert.equal(new RegExp(rule.in,rule.flag).test('Adrian von Hohenau'),false);
  assert.equal(new RegExp(rule.in,rule.flag).test('Dialogue: [Adrian]'),false);
- for(const line of ['  [Adrian]','\\t[Adrian von Hohenau]','**[Adrian]**','  **[Adrian von Hohenau]**']){
+ for(const line of ['  [Adrian]','\t[Adrian von Hohenau]','**[Adrian]**','  **[Adrian von Hohenau]**']){
   const match=line.match(new RegExp(rule.in,rule.flag));assert.ok(match,line);assert.ok(['[Adrian]','[Adrian von Hohenau]'].includes(match[1]));
  }
  assert.equal(new RegExp(rule.in,rule.flag).test('A sentence mentioning [Adrian]'),false);
