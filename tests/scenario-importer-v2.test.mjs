@@ -30,7 +30,7 @@ function createHarness() {
     AbortController, setTimeout, clearTimeout,
     fetch: async () => ({ ok: false, status: 404, headers: { get: () => '' }, arrayBuffer: async () => new ArrayBuffer(0) }),
     Date, Math, JSON, Map, Set, WeakSet, Array, Object, String, Number, RegExp, Promise, Error,
-    encodeURIComponent, decodeURIComponent, parseInt, Image: function Image() {},
+    encodeURIComponent, decodeURIComponent, parseInt, btoa: value => Buffer.from(value, 'binary').toString('base64'), Image: function Image() {},
     MutationObserver: class { observe() {} disconnect() {} }
   };
   context.window = context;
