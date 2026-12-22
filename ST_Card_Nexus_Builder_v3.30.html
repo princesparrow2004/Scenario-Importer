@@ -109,6 +109,7 @@
     <button id="nexusBtn" class="nexus" disabled>Download Nexus Memory v2 JSON (NIF)</button>
     <button id="zipBtn" class="secondary" disabled>Download Complete ICA Package (.zip: Standard + Master + NIF + assets)</button>
     <button id="icaOnlyZipBtn" class="utility" disabled>Download ICA-Only ZIP (character + intimacy portraits)</button>
+    <button id="aventuraBtn" class="utility" disabled>Export for Aventura (.avt: story + lorebook + portraits)</button>
     <div class="btn-grid">
       <button id="jsonCardBtn" class="utility" disabled>Download Standard V2 Card (.json)</button>
       <button id="masterJsonBtn" class="utility" disabled>Download Master V2 Card (.json)</button>
@@ -142,10 +143,16 @@ const convertBtn = document.getElementById('convertBtn');
 const nexusBtn = document.getElementById('nexusBtn');
 const zipBtn = document.getElementById('zipBtn');
 const icaOnlyZipBtn = document.getElementById('icaOnlyZipBtn');
+const aventuraBtn = document.getElementById('aventuraBtn');
 let zipOutputMode = 'complete';
 icaOnlyZipBtn.addEventListener('click', () => {
   if (zipRunning) return;
   zipOutputMode = 'ica-only';
+  zipBtn.click();
+});
+aventuraBtn.addEventListener('click', () => {
+  if (zipRunning) return;
+  zipOutputMode = 'aventura';
   zipBtn.click();
 });
 const jsonCardBtn = document.getElementById('jsonCardBtn');
@@ -2485,6 +2492,177 @@ function toStandaloneWorldInfo(characterBook) {
   return { entries: entriesObj };
 }
 
+function aventuraEntryType(category) {
+  const value = String(category || '').toLowerCase();
+  if (/character|npc|person|cast|ally|hero|villain|protagonist|antagonist|companion/.test(value)) return 'character';
+  if (/location|place|city|town|region|world/.test(value)) return 'location';
+  if (/item|artifact|weapon|equipment|object/.test(value)) return 'item';
+  if (/faction|organization|organisation|guild|group/.test(value)) return 'faction';
+  if (/event|history|timeline|incident/.test(value)) return 'event';
+  return 'concept';
+}
+
+function aventuraDefaultEntryState(type) {
+  switch (type) {
+    case 'character':
+      return { type, isPresent: false, lastSeenLocation: null, currentDisposition: null,
+        relationship: { level: 0, status: 'unknown', history: [] }, knownFacts: [], revealedSecrets: [] };
+    case 'location':
+      return { type, isCurrentLocation: false, visitCount: 0, changes: [], presentCharacters: [], presentItems: [] };
+    case 'item':
+      return { type, inInventory: false, currentLocation: null, condition: null, uses: [] };
+    case 'faction':
+      return { type, playerStanding: 0, status: 'unknown', knownMembers: [] };
+    case 'event':
+      return { type, occurred: false, occurredAt: null, witnesses: [], consequences: [] };
+    default:
+      return { type: 'concept', revealed: false, comprehensionLevel: 'unknown', relatedEntries: [] };
+  }
+}
+
+function aventuraBytesToBase64(bytes) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i] & 255;
+    const hasB = i + 1 < bytes.length;
+    const hasC = i + 2 < bytes.length;
+    const b = hasB ? bytes[i + 1] & 255 : 0;
+    const c = hasC ? bytes[i + 2] & 255 : 0;
+    output += alphabet[a >> 2];
+    output += alphabet[((a & 3) << 4) | (b >> 4)];
+    output += hasB ? alphabet[((b & 15) << 2) | (c >> 6)] : '=';
+    output += hasC ? alphabet[c & 63] : '=';
+  }
+  return output;
+}
+
+/** Build Aventura's native .avt story JSON, embedding portraits on native Character records. */
+function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = {} } = {}) {
+  const card = cardData?.data || {};
+  const name = String(card.name || cardData?.name || nameInput.value.trim() || 'Imported Scenario').trim();
+  if (!name) throw new Error('Aventura export needs a scenario name.');
+  const now = Date.now();
+  const storyId = `story_${stableImportHash('aventura:' + name.toLowerCase())}`;
+  const sourceSite = String(sourceMeta.site || 'unknown');
+  const rawBookEntries = Array.isArray(card.character_book?.entries) ? card.character_book.entries : [];
+  const lorebookEntries = [];
+  const entryByName = new Map();
+
+  for (let i = 0; i < rawBookEntries.length; i++) {
+    const source = rawBookEntries[i] || {};
+    const entryName = String(source.name || source.comment || `Entry ${i + 1}`).replace(/^\\s*\\[[^\\]]+\\]\\s*/, '').trim();
+    if (!entryName) continue;
+    const category = (String(source.comment || '').match(/^\\s*\\[([^\\]]+)\\]/) || [])[1] || '';
+    const type = aventuraEntryType(category);
+    const id = `entry_${stableImportHash('aventura-entry:' + entryName.toLowerCase() + ':' + i)}`;
+    const entry = {
+      id, storyId, name: entryName, type,
+      description: String(source.content || ''),
+      hiddenInfo: null,
+      aliases: Array.isArray(source.secondary_keys) ? source.secondary_keys.map(String) : [],
+      state: aventuraDefaultEntryState(type),
+      adventureState: null,
+      creativeState: null,
+      injection: {
+        mode: source.enabled === false ? 'never' : (source.constant ? 'always' : 'keyword'),
+        keywords: Array.isArray(source.keys) ? source.keys.map(String) : [],
+        priority: Number.isFinite(Number(source.insertion_order ?? source.priority)) ? Number(source.insertion_order ?? source.priority) : 100
+      },
+      createdBy: 'import',
+      createdAt: now,
+      updatedAt: now,
+      loreManagementBlacklisted: false,
+      branchId: null
+    };
+    lorebookEntries.push(entry);
+    const key = entryName.toLocaleLowerCase();
+    if (!entryByName.has(key)) entryByName.set(key, entry);
+  }
+
+  const selectedPortraits = new Map();
+  for (const asset of portraitAssets) {
+    const characterName = String(asset?.characterName || '').trim();
+    if (!characterName || !(asset.data instanceof Uint8Array) || asset.data.length === 0) continue;
+    const key = characterName.toLocaleLowerCase();
+    const rank = asset.assetType === 'character_avatar' ? 2 : asset.assetType === 'intimacy_portrait' ? 1 : 0;
+    const current = selectedPortraits.get(key);
+    if (!current || rank > current.rank) selectedPortraits.set(key, { asset, rank, characterName });
+  }
+
+  const characters = [];
+  for (const [key, selected] of selectedPortraits) {
+    const { asset, characterName } = selected;
+    let loreEntry = entryByName.get(key);
+    if (!loreEntry) {
+      const id = `entry_${stableImportHash('aventura-entry:' + key)}`;
+      loreEntry = {
+        id, storyId, name: characterName, type: 'character', description: '',
+        hiddenInfo: null, aliases: [],
+        state: aventuraDefaultEntryState('character'),
+        adventureState: null, creativeState: null,
+        injection: { mode: 'keyword', keywords: [characterName], priority: 100 },
+        createdBy: 'import', createdAt: now, updatedAt: now,
+        loreManagementBlacklisted: false, branchId: null
+      };
+      lorebookEntries.push(loreEntry);
+      entryByName.set(key, loreEntry);
+    } else if (loreEntry.type !== 'character') {
+      loreEntry.type = 'character';
+      loreEntry.state = aventuraDefaultEntryState('character');
+    }
+
+    const mimeType = String(asset.mimeType || 'image/webp');
+    characters.push({
+      id: `character_${stableImportHash('aventura-character:' + key)}`,
+      storyId,
+      name: characterName,
+      description: loreEntry.description || null,
+      relationship: null,
+      traits: [],
+      visualDescriptors: {},
+      portrait: `data:${mimeType};base64,${aventuraBytesToBase64(asset.data)}`,
+      status: 'active',
+      metadata: {
+        source: 'Scenario Importer',
+        sourceSite,
+        portraitAssetId: asset.id || null,
+        lorebookEntryId: loreEntry.id
+      },
+      branchId: null
+    });
+  }
+
+  const opening = String(card.first_mes || cardData?.first_mes || card.description || card.scenario || '').trim()
+    || `Imported scenario: ${name}`;
+  const description = [
+    card.description, card.personality, card.scenario, card.mes_example,
+    card.system_prompt, card.post_history_instructions, card.creator_notes
+  ].filter(value => typeof value === 'string' && value.trim()).join('\\n\\n');
+  const genre = typeof loadedJson?.scenarioRoot?.genre === 'string' ? loadedJson.scenarioRoot.genre : null;
+
+  return {
+    version: '1.12.0',
+    exportedAt: now,
+    story: {
+      id: storyId, title: name, description: description || null, genre,
+      templateId: null, mode: 'adventure', createdAt: now, updatedAt: now,
+      settings: null, memoryConfig: null, retryState: null, timeTracker: null,
+      currentBranchId: null, currentBgImage: null
+    },
+    entries: [{
+      id: `entry_${stableImportHash('aventura-opening:' + name.toLowerCase())}`,
+      storyId, type: 'narration', content: opening, parentId: null,
+      position: 0, createdAt: now,
+      metadata: { source: 'Scenario Importer', sourceSite },
+      branchId: null
+    }],
+    characters, locations: [], items: [], storyBeats: [],
+    lorebookEntries, embeddedImages: [], checkpoints: [], branches: [], chapters: [],
+    worldStateMarks: [], timeAnchors: [], worldStateRecords: [], styleReviews: []
+  };
+}
+
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -2619,7 +2797,7 @@ zipBtn.addEventListener('click', async () => {
   if (zipRunning) { zipStopRequested = true; zipBtn.disabled = true; zipBtn.textContent = '⏳ Stopping & Saving ICA Package...'; return; }
   if (!loadedJson) return;
   corsFailCount.clear(); zipRunning = true; zipStopRequested = false;
-  convertBtn.disabled = true; nexusBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
+  convertBtn.disabled = true; nexusBtn.disabled = true; aventuraBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
   const entriesSnapshot = [...detectedImageEntries];
   try {
     const results = new Array(entriesSnapshot.length);
@@ -2667,7 +2845,7 @@ zipBtn.addEventListener('click', async () => {
       { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nifData, null, 2)) },
       { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) }
     ];
-    const icaAssets = [], usedNames = new Set();
+    const icaAssets = [], aventuraPortraitAssets = [], usedNames = new Set();
     for (let i = 0; i < results.length; i++) {
       const item = results[i]; if (!item) continue;
       const { entry, res } = item, rawLabel = (entry.label || '').trim();
@@ -2689,8 +2867,40 @@ zipBtn.addEventListener('click', async () => {
         characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
         mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url
       });
+      if (isCharacter || isIntimacy) {
+        const characterName = rawLabel
+          .replace(/^\\s*\\[[^\\]]+\\]\\s*/, '')
+          .replace(/^intimacy\\s*:\\s*/i, '')
+          .trim();
+        if (characterName) aventuraPortraitAssets.push({
+          id: `asset_${stableImportHash(entry.url)}`,
+          characterName,
+          assetType,
+          mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`,
+          data: res.data
+        });
+      }
     }
     const sourceMeta = loadedJson?.exportMeta || {};
+    if (zipOutputMode === 'aventura') {
+      const aventuraData = buildAventuraStoryExport({
+        cardData: masterCardData,
+        portraitAssets: aventuraPortraitAssets,
+        sourceMeta
+      });
+      const filename = `${safeName}_Aventura_Story.avt`;
+      const avtBlob = new Blob([JSON.stringify(aventuraData)], { type: 'application/json;charset=utf-8' });
+      triggerDownload(avtBlob, filename);
+      const totalMb = (avtBlob.size / 1048576).toFixed(2);
+      statusEl.style.color = '#34d399';
+      statusEl.textContent =
+        `✅ Downloaded Aventura story: "${filename}" (${totalMb} MB)!\\n` +
+        `• Character portraits embedded: ${aventuraData.characters.length}\\n` +
+        `• Matching character lorebook entries: ${aventuraData.characters.filter(character => character.metadata?.lorebookEntryId).length}\\n` +
+        `• Lorebook entries: ${aventuraData.lorebookEntries.length}\\n` +
+        `${zipStopRequested ? 'Image capture stopped early; some portraits may be missing.' : 'Image capture completed.'}`;
+      return;
+    }
     if (zipOutputMode === 'ica-only') {
       // Standalone ICA asset pack: intentionally excludes card, NIF, World Info,
       // Lorebook, scenario cover and lore illustrations. Only character-owned
@@ -2785,7 +2995,7 @@ zipBtn.addEventListener('click', async () => {
     zipRunning = false; zipStopRequested = false;
     zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
     zipOutputMode = 'complete';
-    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
+    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; aventuraBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
   }
 });
 </script>
