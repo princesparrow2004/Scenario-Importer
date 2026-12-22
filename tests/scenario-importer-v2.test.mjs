@@ -391,8 +391,8 @@ test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and capt
 test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded assets',()=>{
  const api=createHarness(),source={name:'PNG Test',data:{name:'PNG Test',character_book:{entries:[]}}};
  const png=new Uint8Array(45);png.set([137,80,78,71,13,10,26,10],0);new DataView(png.buffer).setUint32(8,13,false);png.set([73,72,68,82],12);png.set([73,69,78,68],37);
- const built=api.buildRisuPngCard(source,png,[{entry:{label:'Portrait'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
- const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(text.includes('chara-ext-asset_1'));
+ const built=api.buildRisuPngCard(source,png,[{entry:{label:'[Character] Mira Vale',category:'Character'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}]);
+ const text=new TextDecoder().decode(built.bytes);assert.ok(text.includes('ccv3'));assert.ok(built.bytes.length>png.length);assert.equal(built.assetCount,2);
  assert.equal(built.card.data.assets[1].uri,'__asset:1');
 });
 
@@ -413,26 +413,26 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   const scripts=card.data.extensions.risuai.customScripts;
   assert.equal(scripts.length,3);
   assert.ok(scripts.every(s=>s.type==='editdisplay'&&s.flag==='g'));
-  const adrian=scripts.find(s=>s.findRegex.includes('Adrian von Hohenau'));
+  const adrian=scripts.find(s=>s.in.includes('Adrian von Hohenau'));
   assert.ok(adrian);
-  assert.ok(adrian.findRegex.includes('Adrian von Hohenau'));
-  assert.ok(adrian.replaceString.includes('{{raw::Adrian_von_Hohenau}}'));
-  const al=scripts.find(s=>s.replaceString.includes('{{raw::Al_Smith}}'));
+  assert.ok(adrian.in.includes('Adrian von Hohenau'));
+  assert.ok(adrian.out.includes('{{raw::Adrian_von_Hohenau}}'));
+  const al=scripts.find(s=>s.out.includes('{{raw::Al_Smith}}'));
   assert.ok(al,'finds the Al portrait script by its generated asset/name');
-  const alRegex=new RegExp(al.findRegex.slice(1,-2));
+  const alRegex=new RegExp(al.in.slice(1,-2));
   assert.equal('Al'.match(alRegex)?.[0],'Al','Al still matches as a standalone first name');
   assert.equal('Alice'.match(alRegex),null,'Al does not match inside a longer word');
-  assert.ok(scripts.some(s=>new RegExp(s.findRegex.slice(1,-2)).test('The')));
-  const regex=new RegExp(adrian.findRegex.slice(1,-2));
+  assert.ok(scripts.some(s=>new RegExp(s.in.slice(1,-2)).test('The')));
+  const regex=new RegExp(adrian.in.slice(1,-2));
   assert.equal('Adrian von Hohenau'.match(regex)?.[0],'Adrian von Hohenau');
   assert.equal('Adrian'.match(regex)?.[0],'Adrian');
   assert.equal('Hohenau'.match(regex),null);
   assert.equal('von'.match(regex),null);
-  const rendered='Adrian von Hohenau'.replace(regex,adrian.replaceString);
+  const rendered='Adrian von Hohenau'.replace(regex,adrian.out);
   assert.equal((rendered.match(/<img\b/g)||[]).length,1);
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
   assert.equal('<img src="portrait">Adrian'.match(regex),null);
-  assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].findRegex.length>=s.findRegex.length));
+  assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].in.length>=s.in.length));
  }
 });
 
@@ -460,10 +460,10 @@ test('RisuAI display rules use one combined Full Name and First Name regex per c
  const scripts=api.buildRisuScripts(captured,['Adrian_von_Hohenau','Mary_Jane_Watson']);
  assert.equal(scripts.length,2);
  for(const script of scripts){
-  assert.equal((script.findRegex.match(/\|/g)||[]).length,1);
-  const regex=new RegExp(script.findRegex.slice(1,-2));
-  const first=script.findRegex.includes('Adrian')?'Adrian':'Mary';
-  const surname=script.findRegex.includes('Adrian')?'Hohenau':'Watson';
+  assert.equal((script.in.match(/\|/g)||[]).length,1);
+  const regex=new RegExp(script.in.slice(1,-2));
+  const first=script.in.includes('Adrian')?'Adrian':'Mary';
+  const surname=script.in.includes('Adrian')?'Hohenau':'Watson';
   assert.ok(regex.test(first));assert.equal(regex.test(surname),false);
  }
 });
@@ -487,7 +487,7 @@ test('RisuAI display regex matches accented and decomposed Latin names without p
    [item.name.replace(/\s+/g, '_')]
   );
   assert.equal(scripts.length, 1, item.name + ' creates one display script');
-  const findRegex = scripts[0].findRegex;
+  const findRegex = scripts[0].in;
   const delimiter = findRegex.lastIndexOf('/');
   const regex = new RegExp(findRegex.slice(1, delimiter), findRegex.slice(delimiter + 1));
   assert.equal(regex.test(item.text), item.expected, item.name + ': ' + item.text);
@@ -509,4 +509,46 @@ test('Lorebook portability retains source-specific World Info metadata',()=>{
  assert.equal(world.depth,9);assert.equal(world.group,'secrets');assert.equal(world.groupOverride,true);
  assert.equal(world.groupWeight,77);assert.equal(world.preventRecursion,true);assert.equal(world.delayUntilRecursion,true);
  assert.equal(world.selectiveLogic,1);assert.equal(world.scanDepth,12);assert.equal(world.automationId,'auto-7');
+});
+
+test('RisuAI CharX and PNG exports use complete customscript schema and initialize triggerscript', () => {
+ const api=createHarness(),source={name:'Schema Test',data:{name:'Schema Test',character_book:{entries:[]}}};
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const captured=[{entry:{label:'[Character] Adrian von Hohenau',category:'Character'},res:{data:new Uint8Array([1]),ext:'png'}}];
+ const charx=api.buildRisuCharXFiles(source,cover,captured),charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data)),png=api.buildRisuPngCard(source,cover,captured);
+ for(const card of [charxCard,png.card]){
+  const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
+  const rule=risuai.customScripts[0];assert.deepEqual(Object.keys(rule),['comment','in','out','type','flag','ableFlag']);
+  assert.equal(rule.comment,'Adrian von Hohenau Inline Avatar');assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'g');assert.equal(rule.ableFlag,false);
+  assert.match(rule.in,/Adrian von Hohenau/);assert.match(rule.in,/Adrian/);assert.ok(rule.in.startsWith('/')&&rule.in.endsWith('/g'));
+  const delimiter=rule.in.lastIndexOf('/'),regex=new RegExp(rule.in.slice(1,delimiter),rule.in.slice(delimiter+1));
+  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}"'));
+ }
+ const empty=api.buildRisuCard({name:'Empty',data:{name:'Empty',extensions:{risuai:{}}}},[]);
+ assert.deepEqual(Array.from(empty.data.extensions.risuai.customScripts),[]);assert.deepEqual(Array.from(empty.data.extensions.risuai.triggerscript),[]);
+});
+test('RisuAI CharX and PNG exports bundle only primary mapped character portraits plus main cover',()=>{
+ const api=createHarness(),source={name:'Primary Filter',data:{name:'Primary Filter',character_book:{entries:[]}}};
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const asset=(label,category,byte)=>({entry:{label,category},res:{data:new Uint8Array([byte]),ext:'png'}});
+ const captured=[
+  asset('[Character] Seraphine Rothwell','Character',1),
+  asset('[Character] Seraphine_Rothwell_2','Character',2),
+  asset('[Character] Seraphine Rothwell_3','Character',3),
+  asset('[Character] Lunmere Magic Academy_2','Character',4),
+  asset('[Character] Lunmere Magic Academy_4','Character',5),
+  asset('[Character] DOM_Image','Character',6),
+  asset('[Location] Old Keep','Location',7),
+  asset('unmapped fallback','',8),
+  asset('[Character] Mira Vale','Character',9)
+ ];
+ const charx=api.buildRisuCharXFiles(source,cover,captured),charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(f=>f.name==='card.json').data));
+ const png=api.buildRisuPngCard(source,cover,captured);
+ for(const [card,assetNames] of [[charxCard,charxCard.data.assets.map(a=>a.name)],[png.card,png.card.data.assets.map(a=>a.name)]]){
+  assert.deepEqual(assetNames,['main','Seraphine_Rothwell','Mira_Vale']);
+  const scripts=card.data.extensions.risuai.customScripts;
+  assert.deepEqual(Array.from(scripts,s=>s.comment).sort(),['Mira Vale Inline Avatar','Seraphine Rothwell Inline Avatar'].sort());
+  assert.ok(scripts.every(s=>s.out.includes('{{raw::Seraphine_Rothwell}}')||s.out.includes('{{raw::Mira_Vale}}')));
+ }
+ assert.equal(charx.assetCount,3);assert.equal(png.assetCount,3);
 });
