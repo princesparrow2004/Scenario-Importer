@@ -429,8 +429,8 @@ test('RisuAI CharX and PNG exports create safe character portrait display rules'
   assert.equal('Hohenau'.match(regex),null);
   assert.equal('von'.match(regex),null);
   const rendered='Adrian von Hohenau'.replace(regex,adrian.out);
-  assert.equal((rendered.match(/!\\[avatar\\]\\(/g)||[]).length,1);
-  assert.ok(!/<\\/?(?:span|img)\\b/i.test(rendered));
+  assert.equal((rendered.match(/!\[avatar\]\(/g)||[]).length,1);
+  assert.ok(!/<\/?(?:span|img)\b/i.test(rendered));
   assert.equal('<img alt="Adrian" src="x">'.match(regex),null);
   assert.equal('<img src="portrait">Adrian'.match(regex)?.[0],'Adrian','text after an HTML tag remains eligible for matching');
   assert.ok(scripts.every((s,i)=>i===0||scripts[i-1].in.length>=s.in.length));
@@ -488,8 +488,8 @@ test('RisuAI inline avatar display rules use Markdown images and the exact brack
  assert.equal(rule.type,'editdisplay');
  assert.equal(rule.ableFlag,false);
  assert.equal(rule.out,'![avatar]({{raw::Adrian_von_Hohenau}}) $&');
- assert.ok(!/<\\/?(?:span|img)\\b/i.test(rule.out));
- assert.equal(rule.out.includes('\\n'),false);
+ assert.ok(!/<\/?(?:span|img)\b/i.test(rule.out));
+ assert.equal(rule.out.includes('\n'),false);
  const matches=value=>new RegExp(rule.in,'g').test(value);
  assert.equal(matches('[Adrian von Hohenau]'),true);
  assert.equal(matches('[Adrian]'),true);
@@ -523,7 +523,7 @@ test('RisuAI CharX and PNG exports use complete customscript schema and preserve
   const rule=risuai.customScripts[0];assert.deepEqual(Object.keys(rule),['comment','in','out','type','flag','ableFlag']);
   assert.equal(rule.comment,'Adrian von Hohenau Inline Avatar');assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'g');assert.equal(rule.ableFlag,false);
   assert.equal(rule.out,'![avatar]({{raw::Adrian_von_Hohenau}}) $&');
-  assert.ok(!/<\\/?(?:span|img)\\b/i.test(rule.out));
+  assert.ok(!/<\/?(?:span|img)\b/i.test(rule.out));
   assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
   const regex=new RegExp(rule.in,'g');
   assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);
