@@ -481,7 +481,7 @@ test('RisuAI inline avatar rules emit HTML and anchor bracketed tags only',()=>{
  );
  assert.equal(scripts.length,1);
  const rule=scripts[0];
- assert.equal(rule.in,'^(\\\\[Adrian von Hohenau\\\\]|\\\\[Adrian\\\\])');
+ assert.equal(rule.in,'^(\\[Adrian von Hohenau\\]|\\[Adrian\\])');
  assert.equal(rule.flag,'gm');assert.equal(rule.type,'editdisplay');assert.equal(rule.ableFlag,true);
  assert.equal(rule.out,'<img src="{{raw::Adrian_von_Hohenau}}" alt="avatar"> $1');
  assert.equal(rule.out.includes('\\n'),false);
@@ -515,7 +515,7 @@ test('RisuAI CharX and PNG exports use HTML avatars, 42px CSS, and append only t
   const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
   const rule=risuai.customScripts[0];assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'gm');assert.equal(rule.ableFlag,true);
   assert.equal(rule.out,'<img src="{{raw::Adrian_von_Hohenau}}" alt="avatar"> $1');
-  assert.equal(rule.in,'^(\\\\[Adrian von Hohenau\\\\]|\\\\[Adrian\\\\])');
+  assert.equal(rule.in,'^(\\[Adrian von Hohenau\\]|\\[Adrian\\])');
   assert.equal(risuai.customCSS,expectedCss);
   assert.equal(card.data.post_history_instructions,'Keep the existing style.\\n\\n[Formatting Rule: Format speaker lines as [Name] (emotion): "dialogue". Never output ![avatar] or <img> tags yourself.]');
  }
