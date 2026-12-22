@@ -481,13 +481,13 @@ test('RisuAI inline avatar display rules use the exact bracketed/whole-name patt
  );
  assert.equal(scripts.length,1);
  const rule=scripts[0];
- assert.equal(rule.in,'(\\\\[Adrian von Hohenau\\\\]|\\\\[Adrian\\\\]|\\\\bAdrian von Hohenau\\\\b|\\\\bAdrian\\\\b)(?![^<]*>)');
+ assert.equal(rule.in,'(\\[Adrian von Hohenau\\]|\\[Adrian\\]|\\bAdrian von Hohenau\\b|\\bAdrian\\b)(?![^<]*>)');
  assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
  assert.equal(rule.flag,'g');
  assert.equal(rule.type,'editdisplay');
  assert.equal(rule.ableFlag,false);
  assert.equal(rule.out,'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>');
- assert.equal(rule.out.includes('\\n'),false);
+ assert.equal(rule.out.includes('\n'),false);
  const regex=new RegExp(rule.in,'g');
  assert.equal(regex.test('[Adrian von Hohenau]'),true);
  assert.equal(regex.test('[Adrian]'),true);
@@ -498,7 +498,6 @@ test('RisuAI inline avatar display rules use the exact bracketed/whole-name patt
  assert.equal(regex.test('<span>Adrian</span>'),false);
  assert.equal('Adrian von Hohenau'.replace(new RegExp(rule.in,'g'),rule.out),'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">Adrian von Hohenau</span>');
 });
-
 test('Lorebook portability retains source-specific World Info metadata',()=>{
  const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
   name:'Vault',comment:'Vault',keys:['vault'],secondary_keys:['hidden'],content:'A hidden vault.',enabled:true,constant:false,selective:true,insertion_order:7,
@@ -522,12 +521,10 @@ test('RisuAI CharX and PNG exports use complete customscript schema and initiali
   const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
   const rule=risuai.customScripts[0];assert.deepEqual(Object.keys(rule),['comment','in','out','type','flag','ableFlag']);
   assert.equal(rule.comment,'Adrian von Hohenau Inline Avatar');assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'g');assert.equal(rule.ableFlag,false);
-  assert.match(rule.in,/Adrian von Hohenau/);assert.match(rule.in,/Adrian/);assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
+  assert.ok(!rule.in.startsWith('/')&&!rule.in.endsWith('/g'));
   const regex=new RegExp(rule.in,'g');
   assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);
-  assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65"'));assert.ok(rule.out.includes('  assert.match(rule.in,/Adrian von Hohenau/);assert.match(rule.in,/Adrian/);assert.ok(rule.in.startsWith('/')&&rule.in.endsWith('/g'));
-  const delimiter=rule.in.lastIndexOf('/'),regex=new RegExp(rule.in.slice(1,delimiter),rule.in.slice(delimiter+1));
-  assert.equal(regex.test('Adrian von Hohenau'),true);assert.equal('Hohenau'.match(regex),null);assert.ok(rule.out.includes('<img src="{{raw::Adrian_von_Hohenau}}"'));</span>'));
+  assert.equal(rule.out,'<span><img src="{{raw::Adrian_von_Hohenau}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">$&</span>');
  }
  const empty=api.buildRisuCard({name:'Empty',data:{name:'Empty',extensions:{risuai:{}}}},[]);
  assert.deepEqual(Array.from(empty.data.extensions.risuai.customScripts),[]);assert.deepEqual(Array.from(empty.data.extensions.risuai.triggerscript),[]);
