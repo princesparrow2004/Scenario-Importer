@@ -2692,10 +2692,10 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
   const safeFullName = escapeRegex(fullName);
   const firstIsSafe = firstName.length >= 3 && !RISU_COMMON_FIRST_NAMES.has(firstName.toLowerCase());
   const alternatives = firstIsSafe
-   ? safeFullName + '|' + escapeRegex(firstName)
-   : safeFullName + '|\\[' + escapeRegex(firstName) + '\\]';
+   ? '\\b' + safeFullName + '\\b|\\b' + escapeRegex(firstName) + '\\b'
+   : '\\b' + safeFullName + '\\b|\\[' + escapeRegex(firstName) + '\\]';
   // Fixed-width lookbehind plus forward HTML-tag guards; variable-width lookbehind is not valid JavaScript.
-  const pattern = '(?<!<)(?![^<]*>)\\b(' + alternatives + ')\\b(?![^<]*>)';
+  const pattern = '(?<!<)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
   const escapedAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   scripts.push({
    findRegex: '/' + pattern + '/g',
