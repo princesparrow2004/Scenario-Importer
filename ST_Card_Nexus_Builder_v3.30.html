@@ -1761,21 +1761,24 @@ function buildAutoScopedRegexes(cardName, raw, apiMain) {
   const cleanName = (cardName || 'Character').replace(/[?<>:\/\\|*"]/g, '').trim();
   const folder = encodeURIComponent(cleanName);
   const intimacyCue = "During romantic, intimate, or high-affection scenes with a named character, output [Intimacy: Full Name] on its own line at the start of the scene.";
-  const scripts = [{
-    id: "st-auto-intimacy",
-    scriptName: "Auto - Intimacy Portraits",
-    findRegex: "/\\[intimacy[_:\\s-]+([a-z]+)[_\\s]+([a-z]+)(?:[_\\s]+([a-z]+))?\\]/gi",
-    replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2$3.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
-    trimStrings: [],
-    placement: Array.of(2),
-    disabled: false,
-    markdownOnly: true,
-    promptOnly: false,
-    runOnEdit: true,
-    substituteRegex: 0,
-    minDepth: null,
-    maxDepth: null
-  }];
+  const scripts = [
+    {
+      id: "st-auto-intimacy",
+      scriptName: "Auto - Intimacy Portraits (two-part name)",
+      findRegex: "/\\\\[intimacy[_:\\\\s-]+([a-z]+)[_\\\\s]+([a-z]+)\\\\]/gi",
+      replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
+      trimStrings: [], placement: Array.of(2), disabled: false, markdownOnly: true,
+      promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null
+    },
+    {
+      id: "st-auto-intimacy-three-part",
+      scriptName: "Auto - Intimacy Portraits (three-part name)",
+      findRegex: "/\\\\[intimacy[_:\\\\s-]+([a-z]+)[_\\\\s]+([a-z]+)[_\\\\s]+([a-z]+)\\\\]/gi",
+      replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2_$3.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
+      trimStrings: [], placement: Array.of(2), disabled: false, markdownOnly: true,
+      promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null
+    }
+  ];
   const seenSlugs = new Set();
   for (const item of entries) {
     const rawLabel = (item && item.label ? item.label : '').trim().replace(/^\s*\[[^\]]+\]\s*/, '');
