@@ -604,8 +604,10 @@ test('CharX status reports actual embedded lore count and ZIP/ICA text uses newl
  assert.ok(icaSection.includes('\\n'));
 });
 
-test('intimacy portrait replacement does not leave a trailing underscore for two-part names',()=>{
- const api=createHarness(),built=api.buildAutoScopedRegexes('Example',{},{}),replacement=built.scripts[0].replaceString;
- assert.ok(replacement.includes('intimacy_$1_$2$3.webp'));
- assert.equal(replacement.includes('intimacy_$1_$2_$3.webp'),false);
+test('intimacy portrait replacement uses clean filenames for two-part and three-part names',()=>{
+ const api=createHarness(),built=api.buildAutoScopedRegexes('Example',{},{}),two=built.scripts[0],three=built.scripts[1];
+ assert.ok(two.replaceString.includes('intimacy_$1_$2.webp'));
+ assert.ok(three.replaceString.includes('intimacy_$1_$2_$3.webp'));
+ assert.match(two.findRegex,/\\(\[intimacy/);
+ assert.match(three.findRegex,/\(\[a-z\]\+\)/);
 });
