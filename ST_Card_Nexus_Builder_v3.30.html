@@ -2698,9 +2698,10 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\']);
  const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
-  const pattern='(\\['+escapeRegex(fullName)+'\\]|\\['+escapeRegex(firstName)+'\\]|\\b'+escapeRegex(fullName)+'\\b|\\b'+escapeRegex(firstName)+'\\b)(?![^<]*>)';
-  const replacementMarkdown='![avatar]({{raw::'+assetName+'}}) $&';
-  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementMarkdown,type:'editdisplay',flag:'g',ableFlag:false};
+  const speakerNames=Array.from(new Set([fullName,firstName]));
+  const pattern='^('+speakerNames.map(name=>'\\\\['+escapeRegex(name)+'\\\\]').join('|')+')';
+  const replacementHtml='<img src="{{raw::'+assetName+'}}" alt="avatar"> $1';
+  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'gm',ableFlag:true};
  });
  return scripts.sort((a,b)=>b.in.length-a.in.length);
 }
@@ -2715,8 +2716,8 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  })): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
  const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};
- const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));
- const inlineAvatarCss='img[alt="avatar"] { display: inline-block !important; width: 40px !important; height: 40px !important; object-fit: cover !important; vertical-align: middle !important; margin: 0 5px 0 2px !important; border-radius: 6px !important; }';
+ const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:String(script?.flag??'gm'),ableFlag:script?.ableFlag!==false}));
+ const inlineAvatarCss='img[alt="avatar"] { width: 42px; height: 42px; object-fit: cover; object-position: top center; border-radius: 8px; margin-right: 8px; margin-bottom: 2px; vertical-align: middle; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }\\np:has(> img[alt="avatar"]) { display: block; margin-top: 0.75em; margin-bottom: 0.75em; line-height: 1.55; }';
  const existingCustomCss=typeof risuaiExtensions.customCSS==='string'?risuaiExtensions.customCSS:'';
  const preservedCustomCss=existingCustomCss.replace(/img\[alt=["']avatar["']\]\s*\{[^}]*\}/gi,'').trim();
  const customCSS=[preservedCustomCss,inlineAvatarCss].filter(Boolean).join('\n');
@@ -2725,7 +2726,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
   creator_notes:String(source.creator_notes||cardV2?.creatorcomment||''),system_prompt:String(source.system_prompt||''),
-  post_history_instructions:String(source.post_history_instructions||''),
+  post_history_instructions:[String(source.post_history_instructions||'').trim(),normalizedScripts.length?'[Formatting Rule: Format speaker lines as [Name] (emotion): "dialogue". Never output ![avatar] or <img> tags yourself.]':''].filter(Boolean).join('\\n\\n'),
   alternate_greetings:Array.isArray(source.alternate_greetings)?source.alternate_greetings.map(String):[],
   character_book:{name:String(book.name||`${source.name||'Scenario'} Lorebook`),description:String(book.description||'Imported scenario lorebook'),
    scan_depth:Number.isFinite(Number(book.scan_depth))?Number(book.scan_depth):50,
