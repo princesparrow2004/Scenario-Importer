@@ -2551,9 +2551,9 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
 
   for (let i = 0; i < rawBookEntries.length; i++) {
     const source = rawBookEntries[i] || {};
-    const entryName = String(source.name || source.comment || `Entry ${i + 1}`).replace(/^\\s*\\[[^\\]]+\\]\\s*/, '').trim();
+    const entryName = String(source.name || source.comment || `Entry ${i + 1}`).replace(/^\s*\[[^\]]+\]\s*/, '').trim();
     if (!entryName) continue;
-    const category = (String(source.comment || '').match(/^\\s*\\[([^\\]]+)\\]/) || [])[1] || '';
+    const category = (String(source.comment || '').match(/^\s*\[([^\]]+)\]/) || [])[1] || '';
     const type = aventuraEntryType(category);
     const id = `entry_${stableImportHash('aventura-entry:' + entryName.toLowerCase() + ':' + i)}`;
     const entry = {
@@ -2638,7 +2638,7 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
   const description = [
     card.description, card.personality, card.scenario, card.mes_example,
     card.system_prompt, card.post_history_instructions, card.creator_notes
-  ].filter(value => typeof value === 'string' && value.trim()).join('\\n\\n');
+  ].filter(value => typeof value === 'string' && value.trim()).join('\n\n');
   const genre = typeof loadedJson?.scenarioRoot?.genre === 'string' ? loadedJson.scenarioRoot.genre : null;
 
   return {
