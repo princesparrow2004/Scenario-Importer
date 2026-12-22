@@ -2671,7 +2671,7 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
 }
 
 
-function buildRisuAICustomScripts(capturedAssets, assetNames) {
+function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  const candidates = [], seen = new Set();
  for (let i = 0; i < capturedAssets.length; i++) {
   const item = capturedAssets[i], entry = item && item.entry || {};
@@ -2692,11 +2692,12 @@ function buildRisuAICustomScripts(capturedAssets, assetNames) {
   const latinWord = '[A-Za-z0-9_\\u00C0-\\u024F\\u0300-\\u036F]';
   const alternatives =
    '(?<!' + latinWord + ')' + escapeRegex(fullName) + '(?!' + latinWord + ')|(?<!' + latinWord + ')' + escapeRegex(firstName) + '(?!' + latinWord + ')';
-  const pattern = '(?<!<)(?<!>)(?![^<]*>)(' + alternatives + ')(?![^<]*>)';
+  const pattern = '(?<!<[^>]*)(' + alternatives + ')(?![^<]*>)';
   const safeAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return { findRegex: '/' + pattern + '/g', replaceString: '<img src="{{raw::' + safeAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1', type: 'editdisplay', flag: 'g' };
+  const replacementHtml = '<img src="{{raw::' + safeAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1';
+  return { comment: fullName + ' Inline Avatar', in: pattern, out: replacementHtml, type: 'editdisplay', flag: 'g', ableFlag: false };
  });
- return scripts.sort((a,b) => b.findRegex.length - a.findRegex.length);
+ return scripts.sort((a,b) => b.in.length - a.in.length);
 }
 function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
@@ -2708,7 +2709,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
   comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
  })): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
- extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:'',customScripts:JSON.parse(JSON.stringify(customScripts)),customScriptsFormat:'full-name-or-first-name-v1'};
+ const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};\n const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));\n extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
