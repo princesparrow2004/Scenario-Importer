@@ -371,7 +371,7 @@ test('RisuAI export converts Tavern data to CCv3 and preserves Lorebook semantic
 test('RisuAI CharX downloads use octet-stream MIME and preserve the .charx extension', () => {
   const handler = script.slice(script.indexOf("risuCharxBtn.addEventListener('click'"), script.indexOf("risuPngBtn.addEventListener('click'"));
   assert.match(handler, /new Blob\(\[blob\],\s*\{\s*type:\s*'application\/octet-stream'\s*\}\)/);
-  assert.match(handler, /const safeName=\`\$\{risuSafeAssetName\(cardV2\.name,'Imported_Scenario'\)\}_RisuAI\`/);
+  assert.ok(handler.includes("const blob=buildStoredZip(built.files),safeName=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI`;"));
   assert.match(handler, /filename=\`\$\{safeName\}\.charx\`/);
   assert.match(handler, /triggerDownload\(charxBlob,filename\)/);
   assert.match(script, /a\.download\s*=\s*filename/);
