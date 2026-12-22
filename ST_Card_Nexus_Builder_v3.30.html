@@ -2717,7 +2717,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
  const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};
  const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:String(script?.flag??'gm'),ableFlag:script?.ableFlag!==false}));
- const inlineAvatarCss='img[alt="avatar"] { width: 42px; height: 42px; object-fit: cover; object-position: top center; border-radius: 8px; margin-right: 8px; margin-bottom: 2px; vertical-align: middle; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }\\np:has(> img[alt="avatar"]) { display: block; margin-top: 0.75em; margin-bottom: 0.75em; line-height: 1.55; }';
+ const inlineAvatarCss='img[alt="avatar"] { width: 42px; height: 42px; object-fit: cover; object-position: top center; border-radius: 8px; margin-right: 8px; margin-bottom: 2px; vertical-align: middle; display: inline-block; border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }\np:has(> img[alt="avatar"]) { display: block; margin-top: 0.75em; margin-bottom: 0.75em; line-height: 1.55; }';
  const existingCustomCss=typeof risuaiExtensions.customCSS==='string'?risuaiExtensions.customCSS:'';
  const preservedCustomCss=existingCustomCss.replace(/img\[alt=["']avatar["']\]\s*\{[^}]*\}/gi,'').trim();
  const customCSS=[preservedCustomCss,inlineAvatarCss].filter(Boolean).join('\n');
@@ -2726,7 +2726,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
   creator_notes:String(source.creator_notes||cardV2?.creatorcomment||''),system_prompt:String(source.system_prompt||''),
-  post_history_instructions:[String(source.post_history_instructions||'').trim(),normalizedScripts.length?'[Formatting Rule: Format speaker lines as [Name] (emotion): "dialogue". Never output ![avatar] or <img> tags yourself.]':''].filter(Boolean).join('\\n\\n'),
+  post_history_instructions:[String(source.post_history_instructions||'').trim(),normalizedScripts.length?'[Formatting Rule: Format speaker lines as [Name] (emotion): "dialogue". Never output ![avatar] or <img> tags yourself.]':''].filter(Boolean).join('\n\n'),
   alternate_greetings:Array.isArray(source.alternate_greetings)?source.alternate_greetings.map(String):[],
   character_book:{name:String(book.name||`${source.name||'Scenario'} Lorebook`),description:String(book.description||'Imported scenario lorebook'),
    scan_depth:Number.isFinite(Number(book.scan_depth))?Number(book.scan_depth):50,
