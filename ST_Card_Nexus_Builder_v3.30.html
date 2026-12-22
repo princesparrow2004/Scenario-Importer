@@ -2760,6 +2760,15 @@ function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
  files.push({name:'manifest.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-charx',formatVersion:1,card:'card.json',lorebook:'card.json#data.character_book',assets:manifestAssets},null,2))});
  return {files,card,assetCount:assets.length};
 }
+function insertRisuPngTextChunk(pngBytes,keyword,value){
+ const keyBytes=new TextEncoder().encode(String(keyword)),valueBytes=new TextEncoder().encode(String(value));
+ const chunkData=new Uint8Array(keyBytes.length+1+valueBytes.length);chunkData.set(keyBytes,0);chunkData[keyBytes.length]=0;chunkData.set(valueBytes,keyBytes.length+1);
+ const chunkType=new TextEncoder().encode('tEXt'),crcInput=new Uint8Array(4+chunkData.length);crcInput.set(chunkType,0);crcInput.set(chunkData,4);
+ const chunk=new Uint8Array(12+chunkData.length),view=new DataView(chunk.buffer);view.setUint32(0,chunkData.length,false);
+ chunk.set(chunkType,4);chunk.set(chunkData,8);view.setUint32(8+chunkData.length,crc32(crcInput),false);
+ const at=findIendOffset(pngBytes),out=new Uint8Array(pngBytes.length+chunk.length);out.set(pngBytes.subarray(0,at),0);
+ out.set(chunk,at);out.set(pngBytes.subarray(at),at+chunk.length);return out;
+}
 function buildRisuAIPngCardBytes(cardV2,coverBytes,capturedAssets=[]){
  if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI PNG export requires a cover image.');
  const primaryAssets=filterRisuAIPrimaryPortraitAssets(capturedAssets),descriptors=[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}],embedded=[],scriptAssetNames=[];
