@@ -2695,6 +2695,477 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
   const key=fullName.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase();if(seen.has(key))continue;seen.add(key);
   candidates.push({fullName,firstName:fullName.split(/\s+/)[0],assetName});
  }
+ const meta=new Set(['.','*','+','?','^','
+function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
+ const source=cardV2?.data||{}, book=source.character_book||{};
+ const entries=Array.isArray(book.entries)?book.entries.map((e,i)=>({
+  keys:Array.isArray(e.keys)?e.keys.map(String):[],secondary_keys:Array.isArray(e.secondary_keys)?e.secondary_keys.map(String):undefined,
+  content:String(e.content||''),extensions:e.extensions&&typeof e.extensions==='object'?JSON.parse(JSON.stringify(e.extensions)):{},
+  enabled:e.enabled!==false,insertion_order:Number.isFinite(Number(e.insertion_order))?Number(e.insertion_order):100+i,
+  constant:Boolean(e.constant),selective:Boolean(e.selective),name:String(e.name||e.comment||`Lore ${i+1}`),
+  comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
+ })): [];
+ const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
+ const risuaiExtensions=extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{};
+ const normalizedScripts=(Array.isArray(customScripts)?customScripts:[]).map(script=>({comment:String(script?.comment??''),in:String(script?.in??''),out:String(script?.out??''),type:'editdisplay',flag:'g',ableFlag:false}));
+ extensions.risuai={...risuaiExtensions,largePortrait:true,lorePlus:false,additionalText:'',customScripts:normalizedScripts,triggerscript:Array.isArray(risuaiExtensions.triggerscript)?risuaiExtensions.triggerscript:[],customScriptsFormat:'risuai-customscript-v1'};
+ const data={
+  name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
+  scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
+  creator_notes:String(source.creator_notes||cardV2?.creatorcomment||''),system_prompt:String(source.system_prompt||''),
+  post_history_instructions:String(source.post_history_instructions||''),
+  alternate_greetings:Array.isArray(source.alternate_greetings)?source.alternate_greetings.map(String):[],
+  character_book:{name:String(book.name||`${source.name||'Scenario'} Lorebook`),description:String(book.description||'Imported scenario lorebook'),
+   scan_depth:Number.isFinite(Number(book.scan_depth))?Number(book.scan_depth):50,
+   token_budget:Number.isFinite(Number(book.token_budget))?Number(book.token_budget):2048,
+   recursive_scanning:Boolean(book.recursive_scanning),extensions:book.extensions&&typeof book.extensions==='object'?JSON.parse(JSON.stringify(book.extensions)):{},entries},
+  tags:Array.isArray(source.tags)?source.tags.map(String):[],creator:String(source.creator||'Scenario Importer'),
+  character_version:String(source.character_version||'1.0'),extensions,group_only_greetings:[],nickname:'',source:[],creation_date:0,
+  modification_date:Math.floor(Date.now()/1000),assets:JSON.parse(JSON.stringify(assets))
+ };
+ return {spec:'chara_card_v3',spec_version:'3.0',data};
+}
+function risuSafeAssetName(value,fallback){
+ const name=String(value||fallback||'asset').normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80);
+ return name||fallback||'asset';
+}
+function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
+ if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI CharX export requires a cover image.');
+ const primaryAssets=filterRisuAIPrimaryPortraitAssets(capturedAssets);
+ const files=[],used=new Set(['main']),assets=[{type:'icon',uri:'embeded://assets/icon/image/main.png',name:'main',ext:'png'}];
+ files.push({name:'assets/icon/image/main.png',data:coverBytes});files.push({name:'x_meta/main.json',data:new TextEncoder().encode(JSON.stringify({type:'PNG'},null,2))});
+ const manifestAssets=[{path:'assets/icon/image/main.png',type:'icon',name:'main',ext:'png'}],scriptAssetNames=[];
+ for(let i=0;i<primaryAssets.length;i++){
+  const item=primaryAssets[i],res=item.res,rawLabel=String(item.entry.label||'').replace(/^\s*\[[^\]]+\]\s*/,'').trim();
+  const base=risuSafeAssetName(rawLabel,'asset_'+(i+1));let unique=base,suffix=2;while(used.has(unique.toLowerCase()))unique=base+'_'+suffix++;used.add(unique.toLowerCase());
+  const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png',path='assets/other/image/'+unique+'.'+ext;
+  assets.push({type:'x-risu-asset',uri:'embeded://'+path,name:unique,ext});scriptAssetNames[i]=unique;
+  files.push({name:path,data:res.data});files.push({name:'x_meta/'+unique+'.json',data:new TextEncoder().encode(JSON.stringify({type:ext.toUpperCase()},null,2))});
+  manifestAssets.push({path,type:'x-risu-asset',name:unique,ext,label:rawLabel,byteLength:res.data.length,checksum:{algorithm:'CRC-32/ISO-HDLC',value:crc32(res.data).toString(16).padStart(8,'0')}});
+ }
+ const customScripts=buildRisuAICustomScripts(primaryAssets,scriptAssetNames),card=buildRisuAICharacterCardV3(cardV2,assets,customScripts),book=card.data.character_book;
+ files.unshift({name:'card.json',data:new TextEncoder().encode(JSON.stringify(card,null,2))});
+ files.push({name:'lorebook.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-character-book-companion',formatVersion:1,note:'The importable Lorebook is embedded in card.json at data.character_book.entries.',character_book:book},null,2))});
+ files.push({name:'manifest.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-charx',formatVersion:1,card:'card.json',lorebook:'card.json#data.character_book',assets:manifestAssets},null,2))});
+ return {files,card,assetCount:assets.length};
+}
+function insertRisuPngTextChunk(pngBytes,keyword,value){
+ const keyBytes=new TextEncoder().encode(String(keyword)),valueBytes=new TextEncoder().encode(String(value));
+ const chunkData=new Uint8Array(keyBytes.length+1+valueBytes.length);chunkData.set(keyBytes,0);chunkData[keyBytes.length]=0;chunkData.set(valueBytes,keyBytes.length+1);
+ const chunkType=new TextEncoder().encode('tEXt'),crcInput=new Uint8Array(4+chunkData.length);crcInput.set(chunkType,0);crcInput.set(chunkData,4);
+ const chunk=new Uint8Array(12+chunkData.length),view=new DataView(chunk.buffer);view.setUint32(0,chunkData.length,false);
+ chunk.set(chunkType,4);chunk.set(chunkData,8);view.setUint32(8+chunkData.length,crc32(crcInput),false);
+ const at=findIendOffset(pngBytes),out=new Uint8Array(pngBytes.length+chunk.length);out.set(pngBytes.subarray(0,at),0);
+ out.set(chunk,at);out.set(pngBytes.subarray(at),at+chunk.length);return out;
+}
+function buildRisuAIPngCardBytes(cardV2,coverBytes,capturedAssets=[]){
+ if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI PNG export requires a cover image.');
+ const primaryAssets=filterRisuAIPrimaryPortraitAssets(capturedAssets),descriptors=[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}],embedded=[],scriptAssetNames=[];
+ for(let i=0;i<primaryAssets.length;i++){
+  const item=primaryAssets[i],res=item.res,index=embedded.length+1,rawLabel=String(item.entry.label||'').replace(/^\s*\[[^\]]+\]\s*/,'').trim(),name=risuSafeAssetName(rawLabel,'asset_'+index);
+  const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png';
+  descriptors.push({type:'x-risu-asset',uri:'__asset:'+index,name,ext});embedded.push({index,data:res.data});scriptAssetNames[i]=name;
+ }
+ const customScripts=buildRisuAICustomScripts(primaryAssets,scriptAssetNames),card=buildRisuAICharacterCardV3(cardV2,descriptors,customScripts);
+ let png=embedCcv3InPng(new Uint8Array(coverBytes),utf8ToBase64(JSON.stringify(card)));
+ for(const asset of embedded)png=insertRisuPngTextChunk(png,'chara-ext-asset_'+asset.index,aventuraBytesToBase64(asset.data));
+ return {bytes:png,card,assetCount:descriptors.length};
+}
+async function captureRisuAIAssets(){
+ const entries=[...detectedImageEntries],results=new Array(entries.length);let next=0,completed=0,captured=0;
+ const worker=async()=>{while(true){const index=next++;if(index>=entries.length)break;
+  try{const res=await fetchImageAsCompactWebpBytes(entries[index].url);if(res){results[index]={entry:entries[index],res};captured++;}}
+  catch(error){console.warn('RisuAI asset capture skipped:',entries[index]?.url,error);}
+  completed++;statusEl.style.color='#a5b4fc';statusEl.textContent=`⏳ Preparing RisuAI export: ${completed}/${entries.length} images checked, ${captured} captured...`;
+ }};
+ await Promise.all(Array.from({length:Math.min(3,entries.length)},worker));return results.filter(Boolean);
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+convertBtn.addEventListener('click', async () => {
+  if (!loadedJson) return;
+  corsFailCount.clear();
+  convertBtn.disabled = true;
+  convertBtn.textContent = '⏳ Merging Files & Building PNG Card...';
+
+  try {
+    const stV2Card = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const name = stV2Card.name;
+    const loreCount = stV2Card.data.character_book?.entries?.length || 0;
+    const coverUrl = coverUrlInput.value.trim();
+
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrl, name);
+    const b64Payload = utf8ToBase64(JSON.stringify(stV2Card));
+    const finalPng = embedCharaInPng(pngBase, b64Payload);
+
+    const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([finalPng], { type: 'image/png' }), `${safeName}_SillyTavern_Card.png`);
+
+    statusEl.style.color = '#34d399';
+    statusEl.textContent =
+      `✅ Built Merged PNG Card: "${name}"!\n` +
+      `• Cover Image: ${coverSource}\n` +
+      `• First Message: ${stV2Card.first_mes ? stV2Card.first_mes.length + ' chars' : 'Empty (ready for custom start)'}\n` +
+      `• Alternate Greetings: ${stV2Card.data.alternate_greetings.length}\n` +
+      `• Embedded V2 Lorebook: omitted from standard card (${loreCount} entries preserved in NIF/World Info)`;
+  } catch (err) {
+    console.error(err);
+    statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building PNG: ' + err.message;
+  } finally {
+    convertBtn.disabled = false;
+    convertBtn.textContent = 'Build & Download SillyTavern PNG Card';
+  }
+});
+
+nexusBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  try {
+    const cardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const nifData = buildNexusMemoryV2Nif({ cardData });
+    const safeName = (nameInput.value.trim() || 'Imported_Scenario').replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    const filename = `${safeName}_NexusMemory_v2.nif.json`;
+    triggerDownload(new Blob([JSON.stringify(nifData, null, 2)], { type: 'application/json;charset=utf-8' }), filename);
+    statusEl.style.color = '#38bdf8';
+    statusEl.textContent =
+      `✅ Downloaded Nexus Memory v2 NIF: "${filename}"!\n` +
+      `• Canonical records: ${nifData.document.records.length}\n` +
+      `• World Info entries preserved: ${Object.keys(nifData.lorebook.entries || {}).length}\n` +
+      `• Settings are intentionally empty; importing this package will not replace your saved extension settings.`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Nexus Memory v2 NIF: ' + err.message;
+  }
+});
+
+jsonCardBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  const stV2Card = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+  const safeName = stV2Card.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+  triggerDownload(
+    new Blob([JSON.stringify(stV2Card, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${safeName}_SillyTavern_Card_v2.json`
+  );
+  statusEl.style.color = '#34d399';
+  statusEl.textContent = `✅ Downloaded V2 Card JSON: "${safeName}_SillyTavern_Card_v2.json"`;
+});
+
+masterPngBtn.addEventListener('click', async () => {
+  if (!loadedJson) return;
+  masterPngBtn.disabled = true;
+  masterPngBtn.textContent = '⏳ Building Master PNG Card...';
+  try {
+    const masterCard = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrlInput.value.trim(), masterCard.name);
+    const finalPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(masterCard)));
+    const safeName = masterCard.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([finalPng], { type: 'image/png' }), `${safeName}_Master_SillyTavern_Card.png`);
+    statusEl.style.color = '#34d399';
+    statusEl.textContent = `✅ Downloaded Master PNG Card with ${masterCard.data.character_book?.entries?.length || 0} Lorebook entries. Cover: ${coverSource}`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Master PNG: ' + err.message;
+  } finally {
+    masterPngBtn.disabled = !loadedJson;
+    masterPngBtn.textContent = 'Download Master PNG Card (with Lorebook)';
+  }
+});
+
+masterJsonBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  try {
+    const masterCard = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const safeName = masterCard.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    triggerDownload(new Blob([JSON.stringify(masterCard, null, 2)], { type: 'application/json;charset=utf-8' }),
+      `${safeName}_Master_SillyTavern_Card_v2.json`);
+    statusEl.style.color = '#34d399';
+    statusEl.textContent = `✅ Downloaded Master V2 Card JSON with ${masterCard.data.character_book?.entries?.length || 0} Lorebook entries.`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = '❌ Error building Master V2 JSON: ' + err.message;
+  }
+});
+
+lorebookBtn.addEventListener('click', () => {
+  if (!loadedJson) return;
+  const stV2Card = buildStV2CardData({ includeLorebook: true });
+  const worldInfo = toStandaloneWorldInfo(stV2Card.data.character_book);
+  const count = Object.keys(worldInfo.entries).length;
+  if (count === 0) return;
+  const safeName = stV2Card.name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+  triggerDownload(
+    new Blob([JSON.stringify(worldInfo, null, 2)], { type: 'application/json;charset=utf-8' }),
+    `${safeName}_WorldInfo_${count}entries.json`
+  );
+  statusEl.style.color = '#34d399';
+  statusEl.textContent = `✅ Downloaded Standalone SillyTavern World Info (${count} entries)!`;
+});
+
+zipBtn.addEventListener('click', async () => {
+  if (zipRunning) { zipStopRequested = true; zipBtn.disabled = true; zipBtn.textContent = '⏳ Stopping & Saving ICA Package...'; return; }
+  if (!loadedJson) return;
+  corsFailCount.clear(); zipRunning = true; zipStopRequested = false;
+  convertBtn.disabled = true; nexusBtn.disabled = true; aventuraBtn.disabled = true; icaOnlyZipBtn.disabled = true; zipBtn.textContent = '⏹ Stop Image Capture & Build ICA Package';
+  const entriesSnapshot = [...detectedImageEntries];
+  try {
+    const results = new Array(entriesSnapshot.length);
+    const ZIP_IMAGE_BATCH_SIZE = 20;
+    const ZIP_IMAGE_WORKERS = 3;
+    let processedCount = 0, okCount = 0, totalBytes = 0;
+    for (let batchStart = 0; batchStart < entriesSnapshot.length && !zipStopRequested; batchStart += ZIP_IMAGE_BATCH_SIZE) {
+      const batchEntries = entriesSnapshot.slice(batchStart, batchStart + ZIP_IMAGE_BATCH_SIZE);
+      let nextIdx = 0;
+      const worker = async () => {
+        while (!zipStopRequested) {
+          const batchIndex = nextIdx++;
+          if (batchIndex >= batchEntries.length) break;
+          const resultIndex = batchStart + batchIndex;
+          const entry = batchEntries[batchIndex], res = await fetchImageAsCompactWebpBytes(entry.url);
+          processedCount++;
+          if (res) { okCount++; totalBytes += res.data.length; results[resultIndex] = { entry, res }; }
+          statusEl.style.color = '#a5b4fc';
+          statusEl.textContent = `⏳ Building ICA asset package (batch ${Math.floor(batchStart / ZIP_IMAGE_BATCH_SIZE) + 1}/${Math.ceil(entriesSnapshot.length / ZIP_IMAGE_BATCH_SIZE)} • ${processedCount}/${entriesSnapshot.length} images checked, ${okCount} captured) • ${(totalBytes / 1048576).toFixed(1)} MB...\\n• Latest: ${entry.label || entry.url}`;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(ZIP_IMAGE_WORKERS, batchEntries.length) }, worker));
+    }
+    const name = nameInput.value.trim() || 'Imported Scenario';
+    const safeName = name.replace(/[^a-z0-9]/gi, '_').replace(/_+/g, '_');
+    const masterCardData = buildStV2CardData({ includeLorebook: true, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const sourceMeta = loadedJson?.exportMeta || {};
+    const icaAssets = [], aventuraPortraitAssets = [], imageFiles = [], usedNames = new Set();
+    for (let i = 0; i < results.length; i++) {
+      const item = results[i]; if (!item) continue;
+      const { entry, res } = item, rawLabel = (entry.label || '').trim();
+      const labelCategory = (rawLabel.match(/^\s*\[([^\]]+)\]\s*/) || [])[1] || '';
+      const category = (labelCategory || String(entry.category || '')).replace(/^\[|\]$/g, '').trim();
+      const categoryKey = category.toLowerCase();
+      const isCover = /^cover\s*:/i.test(rawLabel);
+      const isIntimacy = /^(intimacy|intimate)$/i.test(categoryKey);
+      const isCharacter = /^(character|characters|npc|npcs|person|people|hero|heroine|villain|protagonist|antagonist|companion|party|cast|member|members|ally|allies)$/i.test(categoryKey);
+      const assetType = isCover ? 'scenario_cover' : (isIntimacy ? 'intimacy_portrait' : (isCharacter ? 'character_avatar' : 'lore_image'));
+      const folder = isCharacter || isIntimacy ? 'characters' : 'lore';
+      const baseName = rawLabel.replace(/^cover\s*:\s*/i, '').replace(/^\s*\[[^\]]+\]\s*/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `image_${i + 1}`;
+      let fileName = `ica/assets/${folder}/${baseName}.${res.ext}`, suffix = 2;
+      while (usedNames.has(fileName)) fileName = `ica/assets/${folder}/${baseName}_${suffix++}.${res.ext}`;
+      usedNames.add(fileName); imageFiles.push({ name: fileName, data: res.data });
+      icaAssets.push({
+        id: `asset_${stableImportHash(entry.url)}`, path: fileName, label: rawLabel || baseName,
+        category: category || (isCover ? 'Cover' : 'Lore'), assetType,
+        characterName: isCharacter ? rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').trim() : '',
+        mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`, sourceUrl: entry.url,
+        byteLength: res.data.length,
+        checksum: { algorithm: 'CRC-32/ISO-HDLC', value: crc32(res.data).toString(16).padStart(8, '0') },
+        sourceLabel: rawLabel, sourceCategory: category || null
+      });
+      if (isCharacter || isIntimacy) {
+        const characterName = rawLabel
+          .replace(/^\s*\[[^\]]+\]\s*/, '')
+          .replace(/^(?:intimacy|intimate|character|characters|npc|npcs|person|people)\s*:\s*/i, '')
+          .trim();
+        if (characterName) aventuraPortraitAssets.push({
+          id: `asset_${stableImportHash(entry.url)}`,
+          characterName,
+          assetType,
+          mimeType: res.ext === 'jpg' ? 'image/jpeg' : `image/${res.ext}`,
+          data: res.data
+        });
+      }
+    }
+    if (zipOutputMode === 'aventura') {
+      const aventuraData = buildAventuraStoryExport({
+        cardData: masterCardData,
+        portraitAssets: aventuraPortraitAssets,
+        sourceMeta
+      });
+      const filename = `${safeName}_Aventura_Story.avt`;
+      const avtBlob = new Blob([JSON.stringify(aventuraData)], { type: 'application/json;charset=utf-8' });
+      triggerDownload(avtBlob, filename);
+      const totalMb = (avtBlob.size / 1048576).toFixed(2);
+      statusEl.style.color = '#34d399';
+      statusEl.textContent =
+        `✅ Downloaded Aventura story: "${filename}" (${totalMb} MB)!\n` +
+        `• Character portraits embedded: ${aventuraData.characters.length}\n` +
+        `• Matching character lorebook entries: ${aventuraData.characters.filter(character => character.metadata?.lorebookEntryId).length}\n` +
+        `• Lorebook entries: ${aventuraData.lorebookEntries.length}\n` +
+        `${zipStopRequested ? 'Image capture stopped early; some portraits may be missing.' : 'Image capture completed.'}`;
+      return;
+    }
+    const standardCardData = buildStV2CardData({ includeLorebook: false, embedAutoAvatarRegex: embedAutoAvatarRegexChk.checked });
+    const nifData = buildNexusMemoryV2Nif({ cardData: masterCardData });
+    const worldInfo = toStandaloneWorldInfo(masterCardData.data.character_book);
+    const { bytes: pngBase, coverSource } = await buildPngBytes(coverUrlInput.value.trim(), name);
+    const cardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(standardCardData)));
+    const masterCardPng = embedCharaInPng(pngBase, utf8ToBase64(JSON.stringify(masterCardData)));
+    const nifPath = `scenario/${safeName}_NexusMemory_v2.nif.json`;
+    const cardJsonPath = `scenario/${safeName}_SillyTavern_Card_v2.json`;
+    const cardPngPath = `scenario/${safeName}_SillyTavern_Card.png`;
+    const masterCardJsonPath = `scenario/${safeName}_Master_SillyTavern_Card_v2.json`;
+    const masterCardPngPath = `scenario/${safeName}_Master_SillyTavern_Card.png`;
+    const worldInfoPath = `scenario/${safeName}_WorldInfo.json`;
+    const icaManifestPath = 'ica/manifest.json';
+    const zipFiles = [
+      { name: cardPngPath, data: cardPng },
+      { name: cardJsonPath, data: new TextEncoder().encode(JSON.stringify(standardCardData, null, 2)) },
+      { name: masterCardPngPath, data: masterCardPng },
+      { name: masterCardJsonPath, data: new TextEncoder().encode(JSON.stringify(masterCardData, null, 2)) },
+      { name: nifPath, data: new TextEncoder().encode(JSON.stringify(nifData, null, 2)) },
+      { name: worldInfoPath, data: new TextEncoder().encode(JSON.stringify(worldInfo, null, 2)) },
+      ...imageFiles
+    ];
+    if (zipOutputMode === 'ica-only') {
+      // Standalone ICA asset pack: intentionally excludes card, NIF, World Info,
+      // Lorebook, scenario cover and lore illustrations. Only character-owned
+      // default and intimacy portraits are included.
+      const portraitAssets = icaAssets.filter(asset =>
+        asset.assetType === 'character_avatar' || asset.assetType === 'intimacy_portrait'
+      );
+      const portraitPaths = new Set(portraitAssets.map(asset => asset.path));
+      const icaOnlyManifest = buildIcaPackageManifest({
+        scenarioName: name,
+        assets: portraitAssets,
+        sourceMeta,
+        files: {}
+      });
+      const icaOnlyPackageManifest = {
+        format: 'nexus-memory-ica-assets',
+        formatVersion: 1,
+        kind: 'inline-character-assets',
+        generatedAt: new Date().toISOString(),
+        generator: { name: 'Scenario Importer', version: '2.0.0' },
+        scenario: { name, sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+        icaManifest: 'ica/manifest.json',
+        imageCount: portraitAssets.length,
+        captureStoppedEarly: zipStopRequested,
+        files: [
+          { path: 'ica/manifest.json', kind: 'nexus-memory-ica-manifest' },
+          ...portraitAssets.map(asset => ({ path: asset.path, kind: asset.assetType, assetId: asset.id }))
+        ]
+      };
+      const icaOnlyFiles = [
+        ...zipFiles.filter(file => portraitPaths.has(file.name)),
+        { name: 'ica/manifest.json', data: new TextEncoder().encode(JSON.stringify(icaOnlyManifest, null, 2)) },
+        { name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(icaOnlyPackageManifest, null, 2)) },
+        { name: 'README.txt', data: new TextEncoder().encode(
+          'Nexus Memory ICA-only asset package\\n\\nContains only character default portraits and intimacy/alternate portraits listed in ica/manifest.json. It does not contain scenario cards, lorebooks, NIF memory data, World Info, scenario covers, or lore illustrations. Import this ZIP from the standalone ICA extension.\\n'
+        ) }
+      ];
+      validateIcaPackageFiles(icaOnlyFiles, portraitAssets);
+      const icaOnlyBlob = buildStoredZip(icaOnlyFiles);
+      const icaOnlyMb = (icaOnlyBlob.size / 1048576).toFixed(2);
+      const icaOnlyFilename = `${safeName}_ICA_Only_v1.zip`;
+      triggerDownload(icaOnlyBlob, icaOnlyFilename);
+      statusEl.style.color = '#34d399';
+      statusEl.textContent =
+        `✅ Downloaded ICA-only asset package: "${icaOnlyFilename}" (${icaOnlyMb} MB)!\\n` +
+        `• Character/default + intimacy portraits: ${portraitAssets.length}\\n` +
+        `• Lore images, covers, cards, NIF and World Info: excluded\\n` +
+        `${zipStopRequested ? 'Image capture stopped early.' : 'Image capture completed.'}`;
+      return;
+    }
+    const icaManifest = buildIcaPackageManifest({
+      scenarioName: name, assets: icaAssets, sourceMeta,
+      files: { characterCardPng: cardPngPath, characterCardJson: cardJsonPath, masterCharacterCardPng: masterCardPngPath, masterCharacterCardJson: masterCardJsonPath, nexusMemoryNif: nifPath, worldInfoJson: worldInfoPath }
+    });
+    const packageManifest = {
+      format: 'scenario-importer-package', formatVersion: 2, generatedAt: new Date().toISOString(),
+      generator: { name: 'Scenario Importer', version: '2.0.0' },
+      scenario: { name, sourceSite: String(sourceMeta.site || 'unknown'), sourceUrl: String(sourceMeta.url || '') },
+      files: [
+        { path: cardPngPath, kind: 'sillytavern-v2-character-card-png' },
+        { path: cardJsonPath, kind: 'sillytavern-v2-character-card-json' },
+        { path: masterCardPngPath, kind: 'sillytavern-v2-master-character-card-png' },
+        { path: masterCardJsonPath, kind: 'sillytavern-v2-master-character-card-json' },
+        { path: nifPath, kind: 'nexus-memory-v2-nif' },
+        { path: worldInfoPath, kind: 'sillytavern-world-info' },
+        { path: icaManifestPath, kind: 'nexus-memory-ica-manifest' },
+        ...icaAssets.map(asset => ({ path: asset.path, kind: asset.assetType, assetId: asset.id }))
+      ],
+      icaManifest: icaManifestPath, imageCount: icaAssets.length, captureStoppedEarly: zipStopRequested
+    };
+    icaManifest.integrity = validateIcaPackageFiles(zipFiles, icaAssets);
+     zipFiles.push({ name: icaManifestPath, data: new TextEncoder().encode(JSON.stringify(icaManifest, null, 2)) });
+    zipFiles.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(packageManifest, null, 2)) });
+    zipFiles.push({ name: 'README.txt', data: new TextEncoder().encode(
+      'Scenario Importer v2 package\n\nContains a SillyTavern V2 PNG card, V2 card JSON, Nexus Memory v2 NIF JSON, standalone World Info JSON, and the ICA image asset manifest/assets.\n' +
+      'The NIF is the canonical memory interchange payload. The ICA manifest maps captured character and lore images to package paths.\n' +
+      'No extension settings are included for automatic replacement.\n'
+    )});
+    const zipBlob = buildStoredZip(zipFiles), totalMb = (zipBlob.size / 1048576).toFixed(2);
+    const filename = `${safeName}_ICA_Scenario_Package_v2.zip`;
+    triggerDownload(zipBlob, filename);
+    statusEl.style.color = '#34d399';
+    statusEl.textContent =
+      `✅ Downloaded complete ICA scenario package: "${filename}" (${totalMb} MB)!\n` +
+      `• PNG card: included (${coverSource})\n` +
+      `• Cards: standard PNG/JSON without Lorebook + Master PNG/JSON with Lorebook\n` +
+      `• JSON: Nexus Memory v2 NIF + standalone World Info\n` +
+      `• ICA assets: ${icaAssets.length} captured image(s); ${zipStopRequested ? 'image capture stopped early' : 'image capture completed'}\n` +
+      `• NIF records: ${nifData.document.records.length}; extension settings remain untouched.`;
+  } catch (err) {
+    console.error(err); statusEl.style.color = '#f87171';
+    statusEl.textContent = (zipOutputMode === 'aventura' ? '❌ Error building Aventura story: ' : '❌ Error building ICA scenario package: ') + err.message;
+  } finally {
+    zipRunning = false; zipStopRequested = false;
+    zipBtn.textContent = 'Download Complete ICA Package (.zip: Standard + Master + NIF + assets)';
+    zipOutputMode = 'complete';
+    zipBtn.disabled = !loadedJson; icaOnlyZipBtn.disabled = !loadedJson; aventuraBtn.disabled = !loadedJson; risuCharxBtn.disabled = !loadedJson; risuPngBtn.disabled = !loadedJson; nexusBtn.disabled = !loadedJson; convertBtn.disabled = !loadedJson; masterPngBtn.disabled = !loadedJson; masterJsonBtn.disabled = !loadedJson;
+  }
+});
+
+risuCharxBtn.addEventListener('click',async()=>{
+ if(!loadedJson||risuCharxBtn.disabled)return;risuCharxBtn.disabled=true;risuPngBtn.disabled=true;icaOnlyZipBtn.disabled=true;
+ const original=risuCharxBtn.textContent;risuCharxBtn.textContent='⏳ Building RisuAI CharX package...';
+ try{
+  const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
+  const {bytes:coverBytes,coverSource}=await buildPngBytes(coverUrlInput.value.trim(),cardV2.name);
+  const captured=await captureRisuAIAssets(),built=buildRisuAICharXFiles(cardV2,coverBytes,captured);
+  const blob=buildStoredZip(built.files),safeName=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI`;
+  const charxBlob=new Blob([blob],{type:'application/octet-stream'}),filename=`${safeName}.charx`;
+  triggerDownload(charxBlob,filename);statusEl.style.color='#34d399';
+  statusEl.textContent=`✅ Downloaded RisuAI CharX: ${filename}\n• Character Card V3: included\n• Lorebook entries: ${built.loreCount} embedded in card.json\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}\n• Total assets: ${built.assetCount}`;
+ }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI CharX: '+err.message;}
+ finally{risuCharxBtn.disabled=!loadedJson;risuPngBtn.disabled=!loadedJson;icaOnlyZipBtn.disabled=!loadedJson;risuCharxBtn.textContent=original;}
+});
+risuPngBtn.addEventListener('click',async()=>{
+ if(!loadedJson||risuPngBtn.disabled)return;risuPngBtn.disabled=true;risuCharxBtn.disabled=true;icaOnlyZipBtn.disabled=true;
+ const original=risuPngBtn.textContent;risuPngBtn.textContent='⏳ Building RisuAI CCv3 PNG...';
+ try{
+  const cardV2=buildStV2CardData({includeLorebook:true,embedAutoAvatarRegex:false});
+  const {bytes:coverBytes,coverSource}=await buildPngBytes(coverUrlInput.value.trim(),cardV2.name);
+  const captured=await captureRisuAIAssets(),built=buildRisuAIPngCardBytes(cardV2,coverBytes,captured);
+  const filename=`${risuSafeAssetName(cardV2.name,'Imported_Scenario')}_RisuAI_Card_V3.png`;
+  triggerDownload(new Blob([built.bytes],{type:'image/png'}),filename);statusEl.style.color='#34d399';
+  statusEl.textContent=`✅ Downloaded RisuAI CCv3 PNG: ${filename}\n• Lorebook entries: ${built.card.data.character_book.entries.length}\n• Cover: ${coverSource}\n• Captured ICA/scenario images: ${Math.max(0,built.assetCount-1)}`;
+ }catch(err){console.error(err);statusEl.style.color='#f87171';statusEl.textContent='❌ Error building RisuAI PNG: '+err.message;}
+ finally{risuPngBtn.disabled=!loadedJson;risuCharxBtn.disabled=!loadedJson;icaOnlyZipBtn.disabled=!loadedJson;risuPngBtn.textContent=original;}
+});
+</script>
+</body>
+</html>,'{','}','(',')','|','[',']','\\']);
+ const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
+ const scripts=candidates.map(({fullName,firstName,assetName})=>{
+  const pattern='(\\['+escapeRegex(fullName)+'\\]|\\['+escapeRegex(firstName)+'\\]|\\b'+escapeRegex(fullName)+'\\b|\\b'+escapeRegex(firstName)+'\\b)(?![^<]*>)';
+  const safeAsset=assetName.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const replacementHtml='<span><img src="{{raw::'+safeAsset+'}}" width="65" height="65" style="display:inline-block;vertical-align:middle;border-radius:8px;margin-right:8px;">function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
+ const candidates=[],seen=new Set();
+ for(let i=0;i<capturedAssets.length;i++){
+  const entry=capturedAssets[i]?.entry||{},rawLabel=String(entry.label||'').trim();
+  const fullName=rawLabel.replace(/^\s*\[[^\]]+\]\s*/,'').replace(/^.*?:\s*/,'').trim(),assetName=String(assetNames[i]||'').trim();
+  if(!fullName||!assetName)continue;
+  const key=fullName.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase();if(seen.has(key))continue;seen.add(key);
+  candidates.push({fullName,firstName:fullName.split(/\s+/)[0],assetName});
+ }
  const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\','/']);
  const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
@@ -2703,6 +3174,10 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
   const pattern='/(?<!<)(?<!>)(?![^<]*>)(?:'+alternatives.join('|')+')/g';
   const safeAsset=assetName.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const replacementHtml='<img src="{{raw::'+safeAsset+'}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$&';
+  return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'g',ableFlag:false};
+ });
+ return scripts.sort((a,b)=>b.in.length-a.in.length);
+}</span>';
   return {comment:fullName+' Inline Avatar',in:pattern,out:replacementHtml,type:'editdisplay',flag:'g',ableFlag:false};
  });
  return scripts.sort((a,b)=>b.in.length-a.in.length);
