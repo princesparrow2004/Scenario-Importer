@@ -464,13 +464,12 @@ test('RisuAI display rules match only bracketed speaker tags at line starts',()=
   assert.equal((rule.in.match(/\\|/g)||[]).length,1);
   assert.ok(rule.in.startsWith('^('));
   assert.equal(rule.flag,'gm');assert.equal(rule.ableFlag,true);
-  const regex=new RegExp(rule.in,rule.flag);
   const first=rule.in.includes('Adrian')?'Adrian':'Mary';
   const full=rule.in.includes('Adrian')?'Adrian von Hohenau':'Mary Jane Watson';
-  assert.equal(regex.test('['+full+']'),true);
-  assert.equal(regex.test('['+first+']'),true);
-  assert.equal(regex.test('A sentence mentioning '+first),false);
-  assert.equal(regex.test('Dialogue: ['+first+']'),false);
+  assert.equal(new RegExp(rule.in,rule.flag).test('['+full+']'),true);
+  assert.equal(new RegExp(rule.in,rule.flag).test('['+first+']'),true);
+  assert.equal(new RegExp(rule.in,rule.flag).test('A sentence mentioning '+first),false);
+  assert.equal(new RegExp(rule.in,rule.flag).test('Dialogue: ['+first+']'),false);
  }
 });
 test('RisuAI inline avatar rules emit HTML and anchor bracketed tags only',()=>{
