@@ -457,7 +457,7 @@ test('RisuAI display rules match only bracketed speaker tags at line starts',()=
  assert.equal(scripts.length,2);
  for(const rule of scripts){
   assert.equal(rule.in.split('|').length,2);
-  assert.ok(rule.in.startsWith('^('));
+  assert.ok(rule.in.startsWith('^[ \\t]*(?:\\*\\*)?('));
   assert.equal(rule.flag,'gm');assert.equal(rule.ableFlag,true);
   const first=rule.in.includes('Adrian')?'Adrian':'Mary';
   const full=rule.in.includes('Adrian')?'Adrian von Hohenau':'Mary Jane Watson';
@@ -475,7 +475,7 @@ test('RisuAI inline avatar rules emit HTML and anchor bracketed tags only',()=>{
  );
  assert.equal(scripts.length,1);
  const rule=scripts[0];
- assert.equal(rule.in,'^(\\[Adrian von Hohenau\\]|\\[Adrian\\])');
+ assert.equal(rule.in,'^[ \\t]*(?:\\*\\*)?(\\[Adrian von Hohenau\\]|\\[Adrian\\])(?:\\*\\*)?');
  assert.equal(rule.flag,'gm');assert.equal(rule.type,'editdisplay');assert.equal(rule.ableFlag,true);
  assert.equal(rule.out,'<img src="{{raw::Adrian_von_Hohenau}}" alt="avatar"> $1');
  assert.equal(rule.out.includes('\\n'),false);
@@ -483,6 +483,11 @@ test('RisuAI inline avatar rules emit HTML and anchor bracketed tags only',()=>{
  assert.equal(new RegExp(rule.in,rule.flag).test('[Adrian]'),true);
  assert.equal(new RegExp(rule.in,rule.flag).test('Adrian von Hohenau'),false);
  assert.equal(new RegExp(rule.in,rule.flag).test('Dialogue: [Adrian]'),false);
+ for(const line of ['  [Adrian]','\\t[Adrian von Hohenau]','**[Adrian]**','  **[Adrian von Hohenau]**']){
+  const match=line.match(new RegExp(rule.in,rule.flag));assert.ok(match,line);assert.ok(['[Adrian]','[Adrian von Hohenau]'].includes(match[1]));
+ }
+ assert.equal(new RegExp(rule.in,rule.flag).test('A sentence mentioning [Adrian]'),false);
+ assert.equal(new RegExp(rule.in,rule.flag).test('Dialogue: **[Adrian]**'),false);
 });
 test('Lorebook portability retains source-specific World Info metadata',()=>{
  const api=createHarness(),card={spec:'chara_card_v3',data:{name:'Lore',character_book:{entries:[{
@@ -508,7 +513,7 @@ test('RisuAI CharX and PNG exports use HTML avatars, 42px CSS, and append only t
   const risuai=card.data.extensions.risuai;assert.ok(Array.isArray(risuai.customScripts));assert.ok(Array.isArray(risuai.triggerscript));
   const rule=risuai.customScripts[0];assert.equal(rule.type,'editdisplay');assert.equal(rule.flag,'gm');assert.equal(rule.ableFlag,true);
   assert.equal(rule.out,'<img src="{{raw::Adrian_von_Hohenau}}" alt="avatar"> $1');
-  assert.equal(rule.in,'^(\\[Adrian von Hohenau\\]|\\[Adrian\\])');
+  assert.equal(rule.in,'^[ \\t]*(?:\\*\\*)?(\\[Adrian von Hohenau\\]|\\[Adrian\\])(?:\\*\\*)?');
   assert.equal(risuai.customCSS,expectedCss);
   assert.equal(card.data.post_history_instructions,'Keep the existing style.\n\n[Formatting Rule: Format speaker lines as [Name] (emotion): "dialogue". Never output ![avatar] or <img> tags yourself.]');
  }
@@ -552,11 +557,12 @@ test('normalized lore keeps rule and header entries constant even with explicit 
    {name:'Formatting',category:'Rule',keys:['format'],content:'Formatting rule content.',constant:false},
    {name:'Header',category:'Header',keys:['status'],content:'Generic status format.',constant:false},
    {name:'Mechanics',category:'Mechanic',keys:['magic'],content:'Magic rules.',constant:false},
+   {name:'Formatting Category',category:'formatting',keys:['formatting'],content:'Formatting category instructions.',constant:false},
    {name:'Selective',category:'Lore',keys:['selective'],secondary_keys:['secret'],selective:false,content:'Selective metadata must remain false.'}
   ]});
  const card=api.buildCard({includeLorebook:true}),entries=card.data.character_book.entries;
  assert.equal(card.data.character_book.recursive_scanning,false);
- for(const name of ['Formatting','Header','Mechanics'])assert.equal(entries.find(e=>e.name===name).constant,true);
+ for(const name of ['Formatting','Header','Mechanics','Formatting Category'])assert.equal(entries.find(e=>e.name===name).constant,true);
  assert.equal(entries.find(e=>e.name==='Selective').selective,false);
  for(const duplicate of ['Root description already on card.','Root scenario already on card.','Root personality already on card.','Root system prompt already on card.'])
   assert.equal(entries.some(e=>e.content.includes(duplicate)),false);
@@ -569,15 +575,18 @@ test('RisuAI CCv3 filters disabled lore, preserves selective and recursive setti
    {name:'Secondary but not selective',comment:'Secondary but not selective',keys:['alpha'],secondary_keys:['beta'],content:'Keep selective false.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
    {name:'Selective without secondary',comment:'Selective without secondary',keys:['gamma'],content:'Keep selective true.',enabled:true,selective:true,constant:false,extensions:{source_entry:{}}},
    {name:'Header Rule',comment:'[Header] Header Rule',keys:['header'],content:'Generic header rule.',enabled:true,selective:false,constant:true,extensions:{source_entry:{}}},
+   {name:'Formatting Rule',comment:'[formatting] Formatting Rule',keys:['formatting'],content:'Formatting instructions.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
    {name:'Explicit Depth',comment:'[Location] Explicit Depth',keys:['depth'],content:'Depth metadata.',enabled:true,selective:false,constant:false,extensions:{source_entry:{depth:7}}}
   ]}}};
  const card=api.buildRisuCard(source,[]),book=card.data.character_book;
- assert.equal(book.entries.length,4);
+ assert.equal(book.entries.length,5);
  assert.equal(book.entries.some(e=>e.name==='Disabled'),false);
  assert.equal(book.entries.find(e=>e.name==='Secondary but not selective').selective,false);
  assert.equal(book.entries.find(e=>e.name==='Selective without secondary').selective,true);
  const header=book.entries.find(e=>e.name==='Header Rule');
  assert.equal(header.extensions.position,4);assert.equal(header.extensions.depth,1);assert.equal(header.extensions.role,0);
+ const formatting=book.entries.find(e=>e.name==='Formatting Rule');
+ assert.equal(formatting.constant,true);assert.equal(formatting.extensions.position,4);assert.equal(formatting.extensions.depth,1);assert.equal(formatting.extensions.role,0);
  const depth=book.entries.find(e=>e.name==='Explicit Depth');
  assert.equal(depth.extensions.position,4);assert.equal(depth.extensions.depth,7);assert.equal(depth.extensions.role,0);
  assert.equal(book.token_budget,8192);assert.equal(book.recursive_scanning,false);
