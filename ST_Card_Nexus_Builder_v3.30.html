@@ -1765,7 +1765,7 @@ function buildAutoScopedRegexes(cardName, raw, apiMain) {
     {
       id: "st-auto-intimacy",
       scriptName: "Auto - Intimacy Portraits (two-part name)",
-      findRegex: "/\\\\[intimacy[_:\\\\s-]+([a-z]+)[_\\\\s]+([a-z]+)\\\\]/gi",
+      findRegex: "/\\[intimacy[_:\s-]+([a-z]+)[_\s]+([a-z]+)\\]/gi",
       replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
       trimStrings: [], placement: Array.of(2), disabled: false, markdownOnly: true,
       promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null
@@ -1773,7 +1773,7 @@ function buildAutoScopedRegexes(cardName, raw, apiMain) {
     {
       id: "st-auto-intimacy-three-part",
       scriptName: "Auto - Intimacy Portraits (three-part name)",
-      findRegex: "/\\\\[intimacy[_:\\\\s-]+([a-z]+)[_\\\\s]+([a-z]+)[_\\\\s]+([a-z]+)\\\\]/gi",
+      findRegex: "/\\[intimacy[_:\s-]+([a-z]+)[_\s]+([a-z]+)[_\s]+([a-z]+)\\]/gi",
       replaceString: `<div style="margin:8px 0;"><img src="/characters/${folder}/intimacy_$1_$2_$3.webp" style="max-width:220px;max-height:280px;border-radius:12px;border:2px solid #ec4899;"></div>`,
       trimStrings: [], placement: Array.of(2), disabled: false, markdownOnly: true,
       promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null
