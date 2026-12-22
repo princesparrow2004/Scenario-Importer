@@ -2544,6 +2544,14 @@ function aventuraBytesToBase64(bytes) {
   return output;
 }
 
+// Aventura uses an explicit injection mode rather than SillyTavern's constant flag.
+// Treat global instructions and scenario-level context as always active even when the
+// source export omitted its constant flag. Character/world entries remain keyword-based.
+function isAventuraAlwaysActiveEntry(source, category) {
+  const value = String(category || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
+  return source?.constant === true || /^(?:rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|scenario|plot|premise|setting|world setting|scenario setting|author(?:'s)? note|post history instructions?)$/i.test(value);
+}
+
 /** Build Aventura's native .avt story JSON, embedding portraits on native Character records. */
 function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = {} } = {}) {
   const card = cardData?.data || {};
@@ -2572,7 +2580,7 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
       adventureState: null,
       creativeState: null,
       injection: {
-        mode: source.enabled === false ? 'never' : (source.constant ? 'always' : 'keyword'),
+        mode: source.enabled === false ? 'never' : (isAventuraAlwaysActiveEntry(source, category) ? 'always' : 'keyword'),
         keywords: Array.isArray(source.keys) ? source.keys.map(String) : [],
         priority: Number.isFinite(Number(source.insertion_order ?? source.priority)) ? Number(source.insertion_order ?? source.priority) : 100
       },
