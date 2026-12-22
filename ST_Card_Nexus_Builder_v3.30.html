@@ -2668,7 +2668,47 @@ function buildAventuraStoryExport({ cardData, portraitAssets = [], sourceMeta = 
 }
 
 
-function buildRisuAICharacterCardV3(cardV2, assets = []) {
+const RISU_COMMON_FIRST_NAMES = new Set((
+ 'a an the and or but if then else when while of to in on at by for from with as is are was were be been being do does did '+
+ 'he she it they them his her its we you your my our their this that these those who what which where why how '+
+ 'mr mrs ms miss dr sir madam lord lady king queen prince princess captain master doctor professor '+
+ 'john jane james mary william david michael robert richard thomas charles george paul mark donald steven '+
+ 'andrew joshua kenneth kevin brian edward ronald anthony jason jeffrey ryan jacob gary nicholas eric jonathan '+
+ 'amy sarah emily samantha jessica ashley amanda melissa deborah laura rebecca michelle kimberly lisa'
+).split(/\s+/));
+function buildRisuAICustomScripts(capturedAssets, assetNames) {
+ const scripts = [];
+ for (let i = 0; i < capturedAssets.length; i++) {
+  const item = capturedAssets[i], entry = item?.entry || {};
+  const category = String(entry.category || (String(entry.label || '').match(/^\s*\[([^\]]+)\]/)?.[1] || '')).trim().toLowerCase();
+  if (!/^(characters?|npcs?|persons?|people)$/.test(category)) continue;
+  const rawLabel = String(entry.label || '').trim();
+  const fullName = rawLabel.replace(/^\s*\[[^\]]+\]\s*/, '').replace(/^.*?:\s*/, '').trim();
+  if (!fullName || /^(cover|scenario cover|lore image|page image)$/i.test(fullName)) continue;
+  const firstName = fullName.split(/\s+/)[0];
+  const assetName = String(assetNames[i] || '').trim();
+  if (!assetName || !firstName) continue;
+  const escapeRegex = value => value.replace(/[.*+?^\${}()|[\]\\]/g, '\\function buildRisuAICharacterCardV3(cardV2, assets = []) {');
+  const safeFullName = escapeRegex(fullName);
+  const firstIsSafe = firstName.length >= 3 && !RISU_COMMON_FIRST_NAMES.has(firstName.toLowerCase());
+  const alternatives = firstIsSafe
+   ? safeFullName + '|' + escapeRegex(firstName)
+   : safeFullName + '|\\[' + escapeRegex(firstName) + '\\]';
+  // Fixed-width lookbehind plus forward HTML-tag guards; variable-width lookbehind is not valid JavaScript.
+  const pattern = '(?<!<)(?![^<]*>)\\b(' + alternatives + ')\\b(?![^<]*>)';
+  const escapedAsset = assetName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  scripts.push({
+   findRegex: '/' + pattern + '/g',
+   replaceString: '<img src="{{raw::' + escapedAsset + '}}" style="width:1.4em;height:1.4em;border-radius:4px;vertical-align:middle;margin-right:4px;">$1',
+   type: 'editdisplay',
+   flag: 'g'
+  });
+ }
+ const getLength = script => script.findRegex.length;
+ return scripts.sort((a, b) => getLength(b) - getLength(a));
+}
+
+function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
  const entries=Array.isArray(book.entries)?book.entries.map((e,i)=>({
   keys:Array.isArray(e.keys)?e.keys.map(String):[],secondary_keys:Array.isArray(e.secondary_keys)?e.secondary_keys.map(String):undefined,
@@ -2678,7 +2718,7 @@ function buildRisuAICharacterCardV3(cardV2, assets = []) {
   comment:String(e.comment||e.name||`Lore ${i+1}`),case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
  })): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
- extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:''};
+ extensions.risuai={...(extensions.risuai&&typeof extensions.risuai==='object'?extensions.risuai:{}),largePortrait:true,lorePlus:false,additionalText:'',customScripts:JSON.parse(JSON.stringify(customScripts))};
  const data={
   name:String(source.name||cardV2?.name||'Imported Scenario'),description:String(source.description||''),personality:String(source.personality||''),
   scenario:String(source.scenario||''),first_mes:String(source.first_mes||''),mes_example:String(source.mes_example||''),
@@ -2704,7 +2744,7 @@ function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
  const files=[],used=new Set(['main']),assets=[{type:'icon',uri:'embeded://assets/icon/image/main.png',name:'main',ext:'png'}];
  files.push({name:'assets/icon/image/main.png',data:coverBytes});
  files.push({name:'x_meta/main.json',data:new TextEncoder().encode(JSON.stringify({type:'PNG'},null,2))});
- const manifestAssets=[{path:'assets/icon/image/main.png',type:'icon',name:'main',ext:'png'}];
+ const manifestAssets=[{path:'assets/icon/image/main.png',type:'icon',name:'main',ext:'png'}],scriptAssetNames=[];
  for(let i=0;i<capturedAssets.length;i++){
   const item=capturedAssets[i],res=item?.res;if(!(res?.data instanceof Uint8Array)||!res.data.length)continue;
   const rawLabel=String(item.entry?.label||`scenario_asset_${i+1}`);
@@ -2713,11 +2753,13 @@ function buildRisuAICharXFiles(cardV2,coverBytes,capturedAssets=[]){
   const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png';
   const path=`assets/other/image/${unique}.${ext}`;
   assets.push({type:'x-risu-asset',uri:`embeded://${path}`,name:unique,ext});
+  scriptAssetNames[i]=unique;
   files.push({name:path,data:res.data});
   files.push({name:`x_meta/${unique}.json`,data:new TextEncoder().encode(JSON.stringify({type:ext.toUpperCase()},null,2))});
   manifestAssets.push({path,type:'x-risu-asset',name:unique,ext,label:rawLabel});
  }
- const card=buildRisuAICharacterCardV3(cardV2,assets),book=card.data.character_book;
+ const customScripts=buildRisuAICustomScripts(capturedAssets,scriptAssetNames);
+ const card=buildRisuAICharacterCardV3(cardV2,assets,customScripts),book=card.data.character_book;
  files.unshift({name:'card.json',data:new TextEncoder().encode(JSON.stringify(card,null,2))});
  files.push({name:'lorebook.json',data:new TextEncoder().encode(JSON.stringify({format:'risuai-character-book-companion',formatVersion:1,
   note:'The importable Lorebook is embedded in card.json at data.character_book.entries.',character_book:book},null,2))});
@@ -2740,15 +2782,16 @@ function insertRisuPngTextChunk(pngBytes,keyword,value){
 }
 function buildRisuAIPngCardBytes(cardV2,coverBytes,capturedAssets=[]){
  if(!(coverBytes instanceof Uint8Array)||!coverBytes.length)throw new Error('RisuAI PNG export requires a cover image.');
- const descriptors=[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}],embedded=[];
+ const descriptors=[{type:'icon',uri:'ccdefault:',name:'main',ext:'png'}],embedded=[],scriptAssetNames=[];
  for(const item of capturedAssets){
   const res=item?.res;if(!(res?.data instanceof Uint8Array)||!res.data.length)continue;
   const index=embedded.length+1,rawLabel=String(item.entry?.label||`scenario_asset_${index}`);
   const name=risuSafeAssetName(rawLabel.replace(/^\s*\[[^\]]+\]\s*/,'').replace(/^.*?:\s*/,''),`asset_${index}`);
   const ext=/^(png|jpg|jpeg|webp|gif|avif)$/i.test(String(res.ext||''))?String(res.ext).toLowerCase():'png';
-  descriptors.push({type:'x-risu-asset',uri:`__asset:${index}`,name,ext});embedded.push({index,data:res.data});
+  descriptors.push({type:'x-risu-asset',uri:`__asset:${index}`,name,ext});embedded.push({index,data:res.data});scriptAssetNames[capturedAssets.indexOf(item)]=name;
  }
- const card=buildRisuAICharacterCardV3(cardV2,descriptors);
+ const customScripts=buildRisuAICustomScripts(capturedAssets,scriptAssetNames);
+ const card=buildRisuAICharacterCardV3(cardV2,descriptors,customScripts);
  let png=embedCcv3InPng(new Uint8Array(coverBytes),utf8ToBase64(JSON.stringify(card)));
  for(const asset of embedded)png=insertRisuPngTextChunk(png,`chara-ext-asset_${asset.index}`,aventuraBytesToBase64(asset.data));
  return {bytes:png,card,assetCount:descriptors.length};
