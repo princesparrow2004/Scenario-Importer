@@ -2690,15 +2690,15 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  const candidates=[],seen=new Set();
  for(let i=0;i<capturedAssets.length;i++){
   const entry=capturedAssets[i]?.entry||{},rawLabel=String(entry.label||'').trim();
-  const fullName=rawLabel.replace(/^\\s*\\[[^\\]]+\\]\\s*/,'').replace(/^.*?:\\s*/,'').trim(),assetName=String(assetNames[i]||'').trim();
+  const fullName=rawLabel.replace(/^\s*\[[^\]]+\]\s*/,'').replace(/^.*?:\s*/,'').trim(),assetName=String(assetNames[i]||'').trim();
   if(!fullName||!assetName)continue;
-  const key=fullName.normalize('NFKC').replace(/\\s+/g,' ').toLocaleLowerCase();if(seen.has(key))continue;seen.add(key);
-  candidates.push({fullName,firstName:fullName.split(/\\s+/)[0],assetName});
+  const key=fullName.normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase();if(seen.has(key))continue;seen.add(key);
+  candidates.push({fullName,firstName:fullName.split(/\s+/)[0],assetName});
  }
- const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\\\']);
- const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\\\'+ch:ch).join('');
+ const meta=new Set(['.','*','+','?','^','$','{','}','(',')','|','[',']','\\']);
+ const escapeRegex=value=>Array.from(value,ch=>meta.has(ch)?'\\'+ch:ch).join('');
  const scripts=candidates.map(({fullName,firstName,assetName})=>{
-  const pattern='(\\\\['+escapeRegex(fullName)+'\\\\]|\\\\['+escapeRegex(firstName)+'\\\\]|\\\\b'+escapeRegex(fullName)+'\\\\b|\\\\b'+escapeRegex(firstName)+'\\\\b)(?![^<]*>)';
+  const pattern='(\\['+escapeRegex(fullName)+'\\]|\\['+escapeRegex(firstName)+'\\]|\\b'+escapeRegex(fullName)+'\\b|\\b'+escapeRegex(firstName)+'\\b)(?![^<]*>)';
   const replacementMarkdown='![avatar]({{raw::'+assetName+'}}) $&';
   return {comment:fullName+' Inline Avatar',in:pattern,out:replacementMarkdown,type:'editdisplay',flag:'g',ableFlag:false};
  });
