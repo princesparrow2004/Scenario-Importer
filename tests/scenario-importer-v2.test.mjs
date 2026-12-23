@@ -707,7 +707,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
   const entry=entries.find(item=>item.name===name);
   assert.ok(entry,name);
   assert.equal(entry.constant,true,name);
-  assert.doesNotMatch(entry.content,/^\\s*@@depth\\b/im,name);
+  assert.doesNotMatch(entry.content,/^\s*@@depth\b/im,name);
   assert.ok([0,1].includes(entry.extensions.position),name);
   assert.equal(entry.extensions.depth,4,name);
  }
