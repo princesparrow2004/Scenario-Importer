@@ -2722,15 +2722,15 @@ function isRisuAIStaticLoreEntry(entry, category) {
 }
 function normalizeRisuAILoreContent(content, isStatic) {
  const withoutDepth=String(content||'')
-  .replace(/^[ \\t]*@@depth\\b[^\\r\\n]*(?:\\r?\\n|$)/gim,'')
+  .replace(/^[ \t]*@@depth\b[^\r\n]*(?:\r?\n|$)/gim,'')
   .trim();
- return isStatic||!withoutDepth?'':('@@depth 0\\n'+withoutDepth);
+ return isStatic||!withoutDepth?'':('@@depth 0\n'+withoutDepth);
 }
 function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
  const entries=Array.isArray(book.entries)?book.entries.filter(e=>e&&e.enabled!==false).map((e,i)=>{
   const name=String(e.name||e.comment||('Lore '+(i+1))),comment=String(e.comment||e.name||('Lore '+(i+1)));
-  const category=(comment.match(/^\\s*\\[([^\\]]+)\\]/)||[])[1]||e.category||'';
+  const category=(comment.match(/^\s*\[([^\]]+)\]/)||[])[1]||e.category||'';
   const sourceExtensions=e.extensions&&typeof e.extensions==='object'?JSON.parse(JSON.stringify(e.extensions)):{};
   const isStatic=isRisuAIStaticLoreEntry(e,category);
   // Preserve original source metadata under source_entry, but never let imported
