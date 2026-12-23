@@ -2549,7 +2549,7 @@ function aventuraBytesToBase64(bytes) {
 // source export omitted its constant flag. Character/world entries remain keyword-based.
 function isAventuraAlwaysActiveEntry(source, category) {
   const value = String(category || '').trim().toLowerCase().replace(/[_-]+/g, ' ');
-  return source?.constant === true || /^(?:rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|scenario|plot|premise|plot/premise|setting|world setting|scenario setting|author(?:'s)? note|post history instructions?)$/i.test(value);
+  return source?.constant === true || /^(?:rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|scenario|plot|premise|plot\/premise|setting|world setting|scenario setting|author(?:'s)? note|post history instructions?)$/i.test(value);
 }
 
 /** Build Aventura's native .avt story JSON, embedding portraits on native Character records. */
