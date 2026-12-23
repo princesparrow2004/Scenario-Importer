@@ -1905,8 +1905,8 @@ function normalizeContentForDedup(content) {
 
 function isStaticLoreCategory(category) {
   const value = String(category || '').trim().toLowerCase()
-    .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-  return /^(?:rule|rules|system|header|scenario|plot|premise|plot\/premise|setting|world setting|scenario setting|format|formatting|guideline|guidelines|mechanic|mechanics|world rule|author(?:'s)? notes?|post history instructions?)$/.test(value);
+    .replace(/[\/_-]+/g, ' ').replace(/\s+/g, ' ');
+  return /^(?:rule|rules|system|header|scenario|plot|premise|plot premise|setting|world setting|scenario setting|format|formatting|guideline|guidelines|mechanic|mechanics|world rule|author(?:'s)? notes?|post history instructions?)$/.test(value);
 }
 
 function stripLoreDepthDirectives(content) {
