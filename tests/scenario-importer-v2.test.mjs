@@ -726,7 +726,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.deepEqual(dynamic.secondary_keys,['secret']);
  assert.equal(dynamic.selective,false);
  assert.equal(dynamic.insertion_order,31);
- assert.equal(dynamic.extensions.source_entry.customFlag,'preserve');
+ assert.equal(dynamic.extensions.source_entry.extensions.customFlag,'preserve');
  assert.equal(entries.find(item=>item.name==='Disabled Lore').enabled,false);
  const world=api.toWorldInfo(card.data.character_book).entries;
  const worldStatic=world[String(staticNames.length-1)];
