@@ -693,11 +693,11 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  const categories=['Rules','System','Header','Scenario','Plot','Premise','Plot/Premise','Setting','Formatting','Format','Guidelines','Author Notes',"Author's Note",'Mechanics','World Rule'];
  const lore=categories.map((category,index)=>({
   id:'static-'+index,name:'Static '+category,category,keys:['static-'+index],
-  content:(index===0?'@@depth 9\\n':'')+'Stable instruction '+category+'.',constant:false,
+  content:(index===0?'@@depth 9\n':'')+'Stable instruction '+category+'.',constant:false,
   position:index%2?'after_char':'before_char',insertion_order:index
  }));
- lore.push({id:'explicit-static',name:'Explicit Static',category:'Character',keys:['explicit'],content:'@@depth 5\\nExplicitly constant.',constant:true,position:'after_char',insertion_order:30});
- lore.push({id:'dynamic',name:'Dynamic Character',category:'Character',keys:['Mira','Mira Vale'],secondary_keys:['secret'],content:'Dynamic character detail.\\n@@depth 8',constant:false,selective:false,position:'after_char',insertion_order:31,extensions:{depth:17,role:2,position:1,customFlag:'preserve'}});
+ lore.push({id:'explicit-static',name:'Explicit Static',category:'Character',keys:['explicit'],content:'@@depth 5\nExplicitly constant.',constant:true,position:'after_char',insertion_order:30});
+ lore.push({id:'dynamic',name:'Dynamic Character',category:'Character',keys:['Mira','Mira Vale'],secondary_keys:['secret'],content:'Dynamic character detail.\n@@depth 8',constant:false,selective:false,position:'after_char',insertion_order:31,extensions:{depth:17,role:2,position:1,customFlag:'preserve'}});
  lore.push({id:'disabled',name:'Disabled Lore',category:'Location',keys:['disabled'],content:'Disabled but preserved.',constant:false,enabled:false,disable:true,insertion_order:32});
  const scenario={name:'Prefix Contract',lorebook:{recursive_scanning:false,scan_depth:23,token_budget:4096},fullLoreAndCharacters:lore};
  api.setup(scenario);
@@ -749,7 +749,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
 test('static category classification overrides explicit false while ordinary lore stays keyword-triggered',()=>{
  const api=createHarness();
  api.setup({fullLoreAndCharacters:[
-  {name:'Plot Instructions',category:'Plot/Premise',keys:['plot'],content:'@@depth 2\\nThe premise.',constant:false},
+  {name:'Plot Instructions',category:'Plot/Premise',keys:['plot'],content:'@@depth 2\nThe premise.',constant:false},
   {name:'Setting Notes',category:'Setting',keys:['setting'],content:'The setting.',constant:false},
   {name:'Ordinary Secret',category:'Secret',keys:['secret'],content:'A hidden fact.',constant:false}
  ]});
