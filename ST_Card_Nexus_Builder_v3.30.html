@@ -1910,7 +1910,7 @@ function isStaticLoreCategory(category) {
 }
 
 function stripLoreDepthDirectives(content) {
-  return String(content || '').replace(/^[ \t]*@@depth\b[^\r\n]*(?:\r?\n|$)/gim, '');
+  return String(content || '').replace(/^[ \t]*@@depth\b[^\r\n]*(?:\r?\n|$)/gim, '').replace(/[\r\n]+$/, '');
 }
 
 function collectNormalizedLore() {
