@@ -2071,7 +2071,7 @@ function collectNormalizedLore() {
     const isConstant = isStaticLoreCategory(se.category);
     normalizedEntries.push({
       entryName,
-      content: isConstant ? stripLoreDepthDirectives(content) : content,
+      content: stripLoreDepthDirectives(content),
       category: se.category,
       keys: finalKeys,
       secondaryKeys: [],
