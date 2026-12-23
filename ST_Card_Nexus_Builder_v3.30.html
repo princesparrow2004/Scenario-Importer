@@ -2013,7 +2013,7 @@ function collectNormalizedLore() {
 
     normalizedEntries.push({
       entryName,
-      content: isConstant ? stripLoreDepthDirectives(content) : content,
+      content: stripLoreDepthDirectives(content),
       category,
       keys: finalKeys,
       secondaryKeys,
