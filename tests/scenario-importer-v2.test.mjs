@@ -581,33 +581,85 @@ test('normalized lore keeps rule and header entries constant even with explicit 
   assert.equal(entries.some(e=>e.content.includes(duplicate)),false);
 });
 
-test('RisuAI CCv3 filters disabled lore, preserves selective and recursive settings, and converts rule/depth metadata',()=>{
+test('RisuAI CCv3 keeps global lore static and normalizes every keyword entry to depth zero',()=>{
  const api=createHarness(),source={spec:'chara_card_v2',data:{name:'Risu Lore',character_book:{
   scan_depth:37,token_budget:2048,recursive_scanning:false,entries:[
    {name:'Disabled',comment:'[Character] Disabled',keys:['disabled'],content:'Must not import.',enabled:false},
-   {name:'Secondary but not selective',comment:'Secondary but not selective',keys:['alpha'],secondary_keys:['beta'],content:'Keep selective false.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
+   {name:'Secondary but not selective',comment:'Secondary but not selective',keys:['alpha'],secondary_keys:['beta'],content:'Keep selective false.\\n@@depth 4\\nMore text.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
    {name:'Selective without secondary',comment:'Selective without secondary',keys:['gamma'],content:'Keep selective true.',enabled:true,selective:true,constant:false,extensions:{source_entry:{}}},
-   {name:'Header Rule',comment:'[Header] Header Rule',keys:['header'],content:'Generic header rule.',enabled:true,selective:false,constant:true,extensions:{source_entry:{}}},
-   {name:'Formatting Rule',comment:'[formatting] Formatting Rule',keys:['formatting'],content:'Formatting instructions.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
-   {name:'Explicit Depth',comment:'[Location] Explicit Depth',keys:['depth'],content:'Depth metadata.',enabled:true,selective:false,constant:false,extensions:{source_entry:{depth:7}}}
+   {name:'Header Rule',comment:'[Header] Header Rule',keys:['header'],content:'@@depth 6\\nGeneric header rule.',enabled:true,selective:false,constant:true,extensions:{source_entry:{}}},
+   {name:'Rules',comment:'[Rules] Rules',keys:['rules'],content:'@@depth 2\\nGlobal rules.',enabled:true,constant:false},
+   {name:'System',comment:'[System] System',keys:['system'],content:'System instructions.',enabled:true,constant:false},
+   {name:'Scenario',comment:'[Scenario] Scenario',keys:['scenario'],content:'Scenario context.',enabled:true,constant:false},
+   {name:'Plot',comment:'[Plot/Premise] Plot',keys:['plot'],content:'Plot premise.',enabled:true,constant:false},
+   {name:'Setting',comment:'[Setting] Setting',keys:['setting'],content:'Setting details.',enabled:true,constant:false},
+   {name:'Formatting Rule',comment:'[Formatting] Formatting Rule',keys:['formatting'],content:'Formatting instructions.',enabled:true,selective:false,constant:false,extensions:{source_entry:{}}},
+   {name:'Guidelines',comment:'[Guidelines] Guidelines',keys:['guidelines'],content:'Guidelines.',enabled:true,constant:false},
+   {name:'Author Notes',comment:'[Author Notes] Author Notes',keys:['notes'],content:'Author notes.',enabled:true,constant:false},
+   {name:'Explicit Constant',comment:'[Character] Explicit Constant',keys:['constant'],content:'@@depth 8\\nAlways active.',enabled:true,constant:true},
+   {name:'Always Active',comment:'[Location] Always Active',keys:['always'],content:'Always active via source flag.',enabled:true,alwaysActive:true,constant:false},
+   {name:'Explicit Depth',comment:'[Location] Explicit Depth',keys:['depth'],secondary_keys:['depth-alt'],content:'First paragraph.\\n@@depth 7\\nSecond paragraph.\\n@@depth 12\\nThird paragraph.',enabled:true,selective:true,constant:false,insertion_order:23,extensions:{position:4,depth:9,role:0,source_entry:{depth:7,extensions:{depth:11},custom:'keep'}}}
   ]}}};
  const card=api.buildRisuCard(source,[]),book=card.data.character_book;
- assert.equal(book.entries.length,5);
+ assert.equal(book.entries.length,14);
  assert.equal(book.entries.some(e=>e.name==='Disabled'),false);
  assert.equal(book.entries.find(e=>e.name==='Secondary but not selective').selective,false);
  assert.equal(book.entries.find(e=>e.name==='Selective without secondary').selective,true);
+ const staticNames=['Header Rule','Rules','System','Scenario','Plot','Setting','Formatting Rule','Guidelines','Author Notes','Explicit Constant','Always Active'];
+ for(const name of staticNames){
+  const entry=book.entries.find(e=>e.name===name);
+  assert.ok(entry, name);
+  assert.equal(entry.constant,true,name);
+  assert.doesNotMatch(entry.content,/^\\s*@@depth\\b/im,name);
+  assert.equal(entry.extensions.position,undefined,name);
+  assert.equal(entry.extensions.depth,undefined,name);
+  assert.equal(entry.extensions.role,undefined,name);
+ }
  const header=book.entries.find(e=>e.name==='Header Rule');
- assert.equal(header.extensions.position,4);assert.equal(header.extensions.depth,1);assert.equal(header.extensions.role,0);
- const formatting=book.entries.find(e=>e.name==='Formatting Rule');
- assert.equal(formatting.constant,true);assert.equal(formatting.extensions.position,4);assert.equal(formatting.extensions.depth,1);assert.equal(formatting.extensions.role,0);
- const depth=book.entries.find(e=>e.name==='Explicit Depth');
- assert.equal(depth.extensions.position,4);assert.equal(depth.extensions.depth,7);assert.equal(depth.extensions.role,0);
+ assert.equal(header.content,'Generic header rule.');
+ const dynamic=book.entries.find(e=>e.name==='Explicit Depth');
+ assert.equal(dynamic.constant,false);
+ assert.equal(dynamic.content,'@@depth 0\\nFirst paragraph.\\nSecond paragraph.\\nThird paragraph.');
+ assert.equal((dynamic.content.match(/^@@depth 0$/gm)||[]).length,1);
+ assert.equal(dynamic.extensions.position,undefined);
+ assert.equal(dynamic.extensions.depth,undefined);
+ assert.equal(dynamic.extensions.role,undefined);
+ assert.equal(dynamic.extensions.source_entry.depth,7);
+ assert.equal(dynamic.extensions.source_entry.extensions.depth,11);
+ assert.equal(dynamic.extensions.source_entry.custom,'keep');
+ assert.deepEqual(Array.from(dynamic.secondary_keys),['depth-alt']);
+ assert.equal(dynamic.selective,true);
+ assert.equal(dynamic.insertion_order,23);
+ const secondary=book.entries.find(e=>e.name==='Secondary but not selective');
+ assert.equal(secondary.content,'@@depth 0\\nKeep selective false.\\nMore text.');
+ assert.equal(book.entries.find(e=>e.name==='Selective without secondary').content,'@@depth 0\\nKeep selective true.');
  assert.equal(book.token_budget,8192);assert.equal(book.recursive_scanning,false);
  const defaulted=api.buildRisuCard({data:{name:'Defaults',character_book:{entries:[]}}},[]);
  assert.equal(defaulted.data.character_book.token_budget,8192);
  assert.equal(defaulted.data.character_book.recursive_scanning,true);
 });
 
+test('RisuAI CharX and PNG carry identical normalized Lorebook placement and retain portrait scripts',()=>{
+ const api=createHarness(),source={data:{name:'Cache Safe',character_book:{entries:[
+  {name:'Global',comment:'[Author Notes] Global',keys:['global'],content:'Static rules.',enabled:true,constant:false},
+  {name:'Dynamic',comment:'[Character] Dynamic',keys:['dynamic'],content:'Dynamic lore.\\n@@depth 5',enabled:true,constant:false}
+ ]}}};
+ const cover=new Uint8Array(45);cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
+ const captured=[{entry:{label:'[Character] Mira Vale',category:'Character'},res:{data:new Uint8Array([4,5,6]),ext:'png'}}];
+ const charx=api.buildRisuCharXFiles(source,cover,captured);
+ const charxCard=JSON.parse(new TextDecoder().decode(charx.files.find(file=>file.name==='card.json').data));
+ const png=api.buildRisuPngCard(source,cover,captured);
+ for(const card of [charxCard,png.card]){
+  const entries=card.data.character_book.entries;
+  assert.equal(entries.find(e=>e.name==='Global').constant,true);
+  assert.equal(entries.find(e=>e.name==='Global').content,'Static rules.');
+  assert.equal(entries.find(e=>e.name==='Dynamic').constant,false);
+  assert.equal(entries.find(e=>e.name==='Dynamic').content,'@@depth 0\\nDynamic lore.');
+  const scripts=card.data.extensions.risuai.customScripts;
+  assert.equal(scripts.length,1);
+  assert.equal(scripts[0].out,'![avatar]({{raw::Mira_Vale}}) test('numbered RisuAI character names remain eligible portrait assets',()=>');
+ }
+});
 test('numbered RisuAI character names remain eligible portrait assets',()=>{
  const api=createHarness(),cover=new Uint8Array(45);
  cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
