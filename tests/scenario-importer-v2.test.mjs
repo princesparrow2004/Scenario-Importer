@@ -660,9 +660,6 @@ test('RisuAI CharX and PNG carry identical normalized Lorebook placement and ret
   assert.equal(scripts[0].out,'![avatar]({{raw::Mira_Vale}}) $&');
  }
 });
-test('numbered RisuAI character names remain eligible portrait assets',()=>');');
- }
-});
 test('numbered RisuAI character names remain eligible portrait assets',()=>{
  const api=createHarness(),cover=new Uint8Array(45);
  cover.set([137,80,78,71,13,10,26,10],0);new DataView(cover.buffer).setUint32(8,13,false);cover.set([73,72,68,82],12);cover.set([73,69,78,68],37);
