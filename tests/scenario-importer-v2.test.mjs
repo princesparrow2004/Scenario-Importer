@@ -715,13 +715,13 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.equal(card.data.character_book.recursive_scanning,false);
  assert.equal(card.data.character_book.scan_depth,23);
  assert.equal(card.data.character_book.token_budget,4096);
- assert.deepEqual(entries.map(item=>item.name),[...staticNames,'Dynamic Character','Disabled Lore']);
+ assert.deepEqual(Array.from(entries,item=>item.name),[...staticNames,'Dynamic Character','Disabled Lore']);
  const dynamic=entries.find(item=>item.name==='Dynamic Character');
  assert.equal(dynamic.constant,false);
  assert.equal(dynamic.extensions.position,4);
  assert.equal(dynamic.extensions.depth,0);
  assert.equal(dynamic.extensions.role,0);
- assert.deepEqual(dynamic.keys,['Mira','Mira Vale']);
+ assert.deepEqual(Array.from(dynamic.keys),['Mira','Mira Vale']);
  assert.deepEqual(dynamic.secondary_keys,['secret']);
  assert.equal(dynamic.selective,false);
  assert.equal(dynamic.insertion_order,31);
@@ -734,8 +734,8 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.equal(worldDynamic.position,4);
  assert.equal(worldDynamic.depth,0);
  assert.equal(worldDynamic.role,0);
- assert.deepEqual(worldDynamic.key,['Mira','Mira Vale']);
- assert.deepEqual(worldDynamic.keysecondary,['secret']);
+ assert.deepEqual(Array.from(worldDynamic.key),['Mira','Mira Vale']);
+ assert.deepEqual(Array.from(worldDynamic.keysecondary),['secret']);
  assert.equal(worldDynamic.selective,false);
  assert.equal(worldDynamic.order,31);
  assert.equal(worldDynamic.disable,false);
