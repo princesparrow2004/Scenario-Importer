@@ -718,6 +718,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.deepEqual(Array.from(entries,item=>item.name),[...staticNames,'Dynamic Character','Disabled Lore']);
  const dynamic=entries.find(item=>item.name==='Dynamic Character');
  assert.equal(dynamic.constant,false);
+ assert.equal(dynamic.content,'Dynamic character detail.');
  assert.equal(dynamic.extensions.position,4);
  assert.equal(dynamic.extensions.depth,0);
  assert.equal(dynamic.extensions.role,0);
