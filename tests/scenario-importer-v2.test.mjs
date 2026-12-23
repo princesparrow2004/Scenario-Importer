@@ -419,7 +419,7 @@ test('RisuAI CharX package includes CCv3 card, embedded Lorebook, cover and capt
  assert.ok(names.includes('card.json'));assert.ok(names.includes('assets/icon/image/main.png'));assert.ok(names.includes('assets/other/image/Mira.webp'));
  assert.ok(names.includes('x_meta/Mira.json'));assert.ok(names.includes('lorebook.json'));assert.ok(names.includes('manifest.json'));
  const card=JSON.parse(new TextDecoder().decode(built.files.find(file=>file.name==='card.json').data));
- assert.equal(card.spec,'chara_card_v3');assert.equal(card.data.character_book.entries[0].content,'Lore');
+ assert.equal(card.spec,'chara_card_v3');assert.equal(card.data.character_book.entries[0].content,'@@depth 0\nLore');
  assert.equal(card.data.assets[1].uri,'embeded://assets/other/image/Mira.webp');assert.equal(built.assetCount,2);
 });
 test('RisuAI PNG export emits CCv3 metadata and separately indexed embedded assets',()=>{
