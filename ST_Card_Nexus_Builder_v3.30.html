@@ -2716,22 +2716,33 @@ function buildRisuAICustomScripts(capturedAssets = [], assetNames = []) {
  });
  return scripts.sort((a,b)=>b.in.length-a.in.length);
 }
+function isRisuAIStaticLoreEntry(entry, category) {
+ const value=String(category||'').trim().toLowerCase().replace(/[_-]+/g,' ');
+ return entry?.constant===true||entry?.alwaysActive===true||/^(?:rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|scenario|plot|premise|setting|world setting|scenario setting|author(?:'s)? note|author notes|post history instructions?)$/i.test(value);
+}
+function normalizeRisuAILoreContent(content, isStatic) {
+ const withoutDepth=String(content||'')
+  .replace(/^[ \\t]*@@depth\\b[^\\r\\n]*(?:\\r?\\n|$)/gim,'')
+  .trim();
+ return isStatic||!withoutDepth?'':('@@depth 0\\n'+withoutDepth);
+}
 function buildRisuAICharacterCardV3(cardV2, assets = [], customScripts = []) {
  const source=cardV2?.data||{}, book=source.character_book||{};
  const entries=Array.isArray(book.entries)?book.entries.filter(e=>e&&e.enabled!==false).map((e,i)=>{
   const name=String(e.name||e.comment||('Lore '+(i+1))),comment=String(e.comment||e.name||('Lore '+(i+1)));
-  const category=(comment.match(/^\s*\[([^\]]+)\]/)||[])[1]||'';
+  const category=(comment.match(/^\\s*\\[([^\\]]+)\\]/)||[])[1]||e.category||'';
   const sourceExtensions=e.extensions&&typeof e.extensions==='object'?JSON.parse(JSON.stringify(e.extensions)):{};
-  const sourceEntry=sourceExtensions.source_entry&&typeof sourceExtensions.source_entry==='object'?sourceExtensions.source_entry:{};
-  const sourceDepth=sourceEntry.depth??(sourceEntry.extensions&&sourceEntry.extensions.depth);
-  const hasDepth=sourceDepth!==undefined&&sourceDepth!==null&&Number.isFinite(Number(sourceDepth));
-  const isRuleEntry=e.constant===true||/^(rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting)/i.test(category);
+  const isStatic=isRisuAIStaticLoreEntry(e,category);
+  // Preserve original source metadata under source_entry, but never let imported
+  // placement metadata override the normalized RisuAI prompt position.
   const extensions={...sourceExtensions};
-  if(isRuleEntry||hasDepth){extensions.position=4;extensions.depth=hasDepth?Number(sourceDepth):1;extensions.role=0;}
+  delete extensions.position;
+  delete extensions.depth;
+  delete extensions.role;
   return {
    keys:Array.isArray(e.keys)?e.keys.map(String):[],secondary_keys:Array.isArray(e.secondary_keys)?e.secondary_keys.map(String):undefined,
-   content:String(e.content||''),extensions,enabled:true,insertion_order:Number.isFinite(Number(e.insertion_order))?Number(e.insertion_order):100+i,
-   constant:Boolean(e.constant)||isRuleEntry,selective:e.selective===true,name,comment,case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
+   content:normalizeRisuAILoreContent(e.content,isStatic),extensions,enabled:true,insertion_order:Number.isFinite(Number(e.insertion_order))?Number(e.insertion_order):100+i,
+   constant:isStatic,selective:e.selective===true,name,comment,case_sensitive:Boolean(e.case_sensitive),use_regex:Boolean(e.use_regex),mode:'normal'
   };
  }): [];
  const extensions=source.extensions&&typeof source.extensions==='object'?JSON.parse(JSON.stringify(source.extensions)):{};
