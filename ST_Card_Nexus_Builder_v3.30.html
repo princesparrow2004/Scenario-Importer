@@ -1905,12 +1905,12 @@ function normalizeContentForDedup(content) {
 
 function isStaticLoreCategory(category) {
   const value = String(category || '').trim().toLowerCase()
-    .replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ');
-  return /^(?:rule|rules|system|header|scenario|plot|premise|plot\\/premise|setting|world setting|scenario setting|format|formatting|guideline|guidelines|mechanic|mechanics|world rule|author(?:'s)? notes?|post history instructions?)$/.test(value);
+    .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  return /^(?:rule|rules|system|header|scenario|plot|premise|plot\/premise|setting|world setting|scenario setting|format|formatting|guideline|guidelines|mechanic|mechanics|world rule|author(?:'s)? notes?|post history instructions?)$/.test(value);
 }
 
 function stripLoreDepthDirectives(content) {
-  return String(content || '').replace(/^[ \\t]*@@depth\\b[^\\r\\n]*(?:\\r?\\n|$)/gim, '');
+  return String(content || '').replace(/^[ \t]*@@depth\b[^\r\n]*(?:\r?\n|$)/gim, '');
 }
 
 function collectNormalizedLore() {
@@ -1951,7 +1951,7 @@ function collectNormalizedLore() {
   const seenLore = new Set();
     const isPlatformBadge = item => JSON.stringify(item).includes("profile-badges/");
   const normalizedEntries = [];
-  const catKeywords = /^(character|location|faction|monster|rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|scenario|plot|premise|plot\\/premise|setting|world setting|format|formatting|author(?:'s)? notes?|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
+  const catKeywords = /^(character|location|faction|monster|rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|scenario|plot|premise|plot\/premise|setting|world setting|format|formatting|author(?:'s)? notes?|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
 
   rawLore.forEach((item) => {
     if (!item || typeof item !== 'object' || isPlatformBadge(item)) return;
