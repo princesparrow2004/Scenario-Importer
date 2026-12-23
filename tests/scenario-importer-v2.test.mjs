@@ -767,9 +767,9 @@ test('dynamic Opening and Lore entries export depth-zero placement in standalone
   assert.equal(entry.extensions.role,0,name+' extension role');
  }
  const standalone=api.toWorldInfo(card.data.character_book).entries;
- for(const [index,name] of ['[Opening]','[lore] News: June'].entries()){
+ for(const [index,key] of ['opening','news'].entries()){
   const entry=standalone[String(index)];
-  assert.equal(entry.comment,name);
+  assert.deepEqual(entry.key,[key]);
   assert.equal(entry.constant,false);
   assert.equal(entry.position,4);
   assert.equal(entry.depth,0);
