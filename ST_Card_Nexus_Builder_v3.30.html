@@ -1903,6 +1903,16 @@ function normalizeContentForDedup(content) {
   return (content || '').toString().replace(/\s+/g, ' ').trim();
 }
 
+function isStaticLoreCategory(category) {
+  const value = String(category || '').trim().toLowerCase()
+    .replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ');
+  return /^(?:rule|rules|system|header|scenario|plot|premise|plot\\/premise|setting|world setting|scenario setting|format|formatting|guideline|guidelines|mechanic|mechanics|world rule|author(?:'s)? notes?|post history instructions?)$/.test(value);
+}
+
+function stripLoreDepthDirectives(content) {
+  return String(content || '').replace(/^[ \\t]*@@depth\\b[^\\r\\n]*(?:\\r?\\n|$)/gim, '');
+}
+
 function collectNormalizedLore() {
   const apiMain = detectedApiMain || {};
   const name = nameInput.value.trim() || 'Imported Scenario';
@@ -1941,7 +1951,7 @@ function collectNormalizedLore() {
   const seenLore = new Set();
     const isPlatformBadge = item => JSON.stringify(item).includes("profile-badges/");
   const normalizedEntries = [];
-  const catKeywords = /^(character|location|faction|monster|rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
+  const catKeywords = /^(character|location|faction|monster|rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|scenario|plot|premise|plot\\/premise|setting|world setting|format|formatting|author(?:'s)? notes?|magic|ranks?|secret|secrets|intimacy|starts?|lore|item|event|npc)$/i;
 
   rawLore.forEach((item) => {
     if (!item || typeof item !== 'object' || isPlatformBadge(item)) return;
@@ -1993,7 +2003,7 @@ function collectNormalizedLore() {
     }
 
     const hadExplicitKeys = keys.length > 0;
-    const isConstant = item.constant === true || /^(rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting)/i.test(category);
+    const isConstant = item.constant === true || isStaticLoreCategory(category);
 
     const finalKeys = Array.from(new Set(hadExplicitKeys ? keys : [entryName]));
     const isEnabled = item.enabled !== undefined ? Boolean(item.enabled) : (item.disable !== undefined ? !item.disable : true);
@@ -2003,7 +2013,7 @@ function collectNormalizedLore() {
 
     normalizedEntries.push({
       entryName,
-      content,
+      content: isConstant ? stripLoreDepthDirectives(content) : content,
       category,
       keys: finalKeys,
       secondaryKeys,
@@ -2058,10 +2068,10 @@ function collectNormalizedLore() {
     if (seenLore.has(dedupKey)) continue;
     seenLore.add(dedupKey);
     const finalKeys = Array.from(new Set(se.keys));
-    const isConstant = /^(rule|rules|system|mechanic|mechanics|guideline|guidelines|world rule|header|format|formatting)/i.test(se.category);
+    const isConstant = isStaticLoreCategory(se.category);
     normalizedEntries.push({
       entryName,
-      content,
+      content: isConstant ? stripLoreDepthDirectives(content) : content,
       category: se.category,
       keys: finalKeys,
       secondaryKeys: [],
@@ -2373,12 +2383,12 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
         priority: e.priority,
         extensions: {
           source_entry: JSON.parse(JSON.stringify(e.sourceData || {})),
-          position: e.position === 'after_char' ? 1 : 0,
+          position: e.isConstant ? (e.position === 'after_char' ? 1 : 0) : 4,
           exclude_recursion: false,
           display_index: idx,
           probability: 100,
           useProbability: true,
-          depth: 4,
+          depth: e.isConstant ? 4 : 0,
           selectiveLogic: 0,
           group: '',
           group_override: false,
@@ -2434,8 +2444,8 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
     dataBlock.character_book = {
       name: `${name} Lorebook`,
       description: `Imported world info for ${name}`,
-      scan_depth: 50,
-      token_budget: 8192,
+      scan_depth: sourceLorebookConfig.scan_depth ?? sourceLorebookConfig.scanDepth ?? 50,
+      token_budget: sourceLorebookConfig.token_budget ?? sourceLorebookConfig.tokenBudget ?? 8192,
       recursive_scanning: sourceLorebookConfig.recursive_scanning ?? sourceLorebookConfig.recursiveScanning ?? true,
       extensions: {},
       entries: bookEntries
@@ -2486,13 +2496,13 @@ function toStandaloneWorldInfo(characterBook) {
       uid:i,key:e.keys,keysecondary:e.secondary_keys||[],comment:e.comment||e.name||('Entry '+(i+1)),content:e.content,
       constant:Boolean(e.constant),vectorized:Boolean(pick('vectorized','vectorized',false)),selective:Boolean(e.selective),
       selectiveLogic:pick('selectiveLogic','selective_logic',0),addMemo:pick('addMemo','add_memo',true),order:e.insertion_order??100,
-      position:e.position==='after_char'?1:0,disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
+      position:Number.isFinite(Number(e?.extensions?.position))?Number(e.extensions.position):(e.position==='after_char'?1:0),disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
       preventRecursion:pick('preventRecursion','prevent_recursion',false),delayUntilRecursion:pick('delayUntilRecursion','delay_until_recursion',false),
-      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:pick('depth','depth',4),
+      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:Number.isFinite(Number(e?.extensions?.depth))?Number(e.extensions.depth):pick('depth','depth',4),
       group:pick('group','group',''),groupOverride:pick('groupOverride','group_override',false),groupWeight:pick('groupWeight','group_weight',100),
       scanDepth:pick('scanDepth','scan_depth',null),caseSensitive:e.case_sensitive??pick('caseSensitive','case_sensitive',null),
       matchWholeWords:pick('matchWholeWords','match_whole_words',null),useGroupScoring:pick('useGroupScoring','use_group_scoring',null),
-      automationId:pick('automationId','automation_id',''),role:pick('role','role',null),sticky:pick('sticky','sticky',0),
+      automationId:pick('automationId','automation_id',''),role:Number.isFinite(Number(e?.extensions?.role))?Number(e.extensions.role):pick('role','role',null),sticky:pick('sticky','sticky',0),
       cooldown:pick('cooldown','cooldown',0),delay:pick('delay','delay',0),displayIndex:pick('displayIndex','display_index',i)
     };
   });
