@@ -747,6 +747,37 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
   'static prefix content and order remain byte-identical across repeated exports');
 });
 
+test('dynamic Opening and Lore entries export depth-zero placement in standalone World Info and embedded character cards',()=>{
+ const api=createHarness();
+ api.setup({fullLoreAndCharacters:[
+  {name:'[Opening]',category:'Opening',keys:['opening'],content:'Opening scene trigger.',constant:false,position:'before_char'},
+  {name:'[lore] News: June',category:'Lore',keys:['news'],content:'June news trigger.',constant:false,position:'after_char'}
+ ]});
+ const card=api.buildCard({includeLorebook:true});
+ const embedded=card.data.character_book.entries;
+ for(const name of ['[Opening]','[lore] News: June']){
+  const entry=embedded.find(item=>item.name===name);
+  assert.ok(entry,name);
+  assert.equal(entry.constant,false,name);
+  assert.equal(entry.position,4,name+' top-level position');
+  assert.equal(entry.depth,0,name+' top-level depth');
+  assert.equal(entry.role,0,name+' top-level role');
+  assert.equal(entry.extensions.position,4,name+' extension position');
+  assert.equal(entry.extensions.depth,0,name+' extension depth');
+  assert.equal(entry.extensions.role,0,name+' extension role');
+ }
+ const standalone=api.toWorldInfo(card.data.character_book).entries;
+ for(const [index,key] of ['opening','news'].entries()){
+  const entry=standalone[String(index)];
+  assert.deepEqual(entry.key,[key]);
+  assert.equal(entry.constant,false);
+  assert.equal(entry.position,4);
+  assert.equal(entry.depth,0);
+  assert.equal(entry.role,0);
+  assert.equal(entry.disable,false);
+ }
+});
+ 
 test('static category classification overrides explicit false while ordinary lore stays keyword-triggered',()=>{
  const api=createHarness();
  api.setup({fullLoreAndCharacters:[
