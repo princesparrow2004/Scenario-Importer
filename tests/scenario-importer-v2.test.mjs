@@ -657,7 +657,10 @@ test('RisuAI CharX and PNG carry identical normalized Lorebook placement and ret
   assert.equal(entries.find(e=>e.name==='Dynamic').content,'@@depth 0\nDynamic lore.');
   const scripts=card.data.extensions.risuai.customScripts;
   assert.equal(scripts.length,1);
-  assert.equal(scripts[0].out,'![avatar]({{raw::Mira_Vale}})   assert.equal(scripts[0].out,'![avatar]({{raw::Mira_Vale}}) test('numbered RisuAI character names remain eligible portrait assets',()=>');');
+  assert.equal(scripts[0].out,'![avatar]({{raw::Mira_Vale}}) $&');
+ }
+});
+test('numbered RisuAI character names remain eligible portrait assets',()=>');');
  }
 });
 test('numbered RisuAI character names remain eligible portrait assets',()=>{
