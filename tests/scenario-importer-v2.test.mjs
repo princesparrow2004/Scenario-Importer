@@ -686,3 +686,77 @@ test('intimacy portrait replacement uses clean filenames for two-part and three-
  assert.ok(two.findRegex.includes('[intimacy'));
  assert.ok(three.findRegex.includes('([a-z]+)'));
 });
+
+
+test('SillyTavern V2 and World Info exports keep static lore in a deterministic cache-safe prefix',()=>{
+ const api=createHarness();
+ const categories=['Rules','System','Header','Scenario','Plot','Premise','Plot/Premise','Setting','Formatting','Format','Guidelines','Author Notes',"Author's Note",'Mechanics','World Rule'];
+ const lore=categories.map((category,index)=>({
+  id:'static-'+index,name:'Static '+category,category,keys:['static-'+index],
+  content:(index===0?'@@depth 9\\n':'')+'Stable instruction '+category+'.',constant:false,
+  position:index%2?'after_char':'before_char',insertion_order:index
+ }));
+ lore.push({id:'explicit-static',name:'Explicit Static',category:'Character',keys:['explicit'],content:'@@depth 5\\nExplicitly constant.',constant:true,position:'after_char',insertion_order:30});
+ lore.push({id:'dynamic',name:'Dynamic Character',category:'Character',keys:['Mira','Mira Vale'],secondary_keys:['secret'],content:'Dynamic character detail.\\n@@depth 8',constant:false,selective:false,position:'after_char',insertion_order:31,extensions:{depth:17,role:2,position:1,customFlag:'preserve'}});
+ lore.push({id:'disabled',name:'Disabled Lore',category:'Location',keys:['disabled'],content:'Disabled but preserved.',constant:false,enabled:false,disable:true,insertion_order:32});
+ const scenario={name:'Prefix Contract',lorebook:{recursive_scanning:false,scan_depth:23,token_budget:4096},fullLoreAndCharacters:lore};
+ api.setup(scenario);
+ const card=api.buildCard({includeLorebook:true}),entries=card.data.character_book.entries;
+ const staticNames=categories.map(category=>'Static '+category).concat('Explicit Static');
+ for(const name of staticNames){
+  const entry=entries.find(item=>item.name===name);
+  assert.ok(entry,name);
+  assert.equal(entry.constant,true,name);
+  assert.doesNotMatch(entry.content,/^\\s*@@depth\\b/im,name);
+  assert.ok([0,1].includes(entry.extensions.position),name);
+  assert.equal(entry.extensions.depth,4,name);
+ }
+ assert.equal(entries.find(item=>item.name==='Static Rules').content,'Stable instruction Rules.');
+ assert.equal(card.data.character_book.recursive_scanning,false);
+ assert.equal(card.data.character_book.scan_depth,23);
+ assert.equal(card.data.character_book.token_budget,4096);
+ assert.deepEqual(entries.map(item=>item.name),[...staticNames,'Dynamic Character','Disabled Lore']);
+ const dynamic=entries.find(item=>item.name==='Dynamic Character');
+ assert.equal(dynamic.constant,false);
+ assert.equal(dynamic.extensions.position,4);
+ assert.equal(dynamic.extensions.depth,0);
+ assert.equal(dynamic.extensions.role,0);
+ assert.deepEqual(dynamic.keys,['Mira','Mira Vale']);
+ assert.deepEqual(dynamic.secondary_keys,['secret']);
+ assert.equal(dynamic.selective,false);
+ assert.equal(dynamic.insertion_order,31);
+ assert.equal(dynamic.extensions.source_entry.customFlag,'preserve');
+ assert.equal(entries.find(item=>item.name==='Disabled Lore').enabled,false);
+ const world=api.toWorldInfo(card.data.character_book).entries;
+ const worldStatic=world[String(staticNames.length-1)];
+ assert.equal(worldStatic.position,1,'static after-character preference is mapped to top position 1');
+ const worldDynamic=world[String(staticNames.length)];
+ assert.equal(worldDynamic.position,4);
+ assert.equal(worldDynamic.depth,0);
+ assert.equal(worldDynamic.role,0);
+ assert.deepEqual(worldDynamic.key,['Mira','Mira Vale']);
+ assert.deepEqual(worldDynamic.keysecondary,['secret']);
+ assert.equal(worldDynamic.selective,false);
+ assert.equal(worldDynamic.order,31);
+ assert.equal(worldDynamic.disable,false);
+ assert.equal(world[String(staticNames.length+1)].disable,true);
+ const repeated=api.buildCard({includeLorebook:true});
+ assert.equal(JSON.stringify(card.data.character_book.entries.filter(entry=>entry.constant).map(entry=>entry.content)),
+  JSON.stringify(repeated.data.character_book.entries.filter(entry=>entry.constant).map(entry=>entry.content)),
+  'static prefix content and order remain byte-identical across repeated exports');
+});
+
+test('static category classification overrides explicit false while ordinary lore stays keyword-triggered',()=>{
+ const api=createHarness();
+ api.setup({fullLoreAndCharacters:[
+  {name:'Plot Instructions',category:'Plot/Premise',keys:['plot'],content:'@@depth 2\\nThe premise.',constant:false},
+  {name:'Setting Notes',category:'Setting',keys:['setting'],content:'The setting.',constant:false},
+  {name:'Ordinary Secret',category:'Secret',keys:['secret'],content:'A hidden fact.',constant:false}
+ ]});
+ const entries=api.buildCard({includeLorebook:true}).data.character_book.entries;
+ assert.equal(entries.find(entry=>entry.name==='Plot Instructions').constant,true);
+ assert.equal(entries.find(entry=>entry.name==='Setting Notes').constant,true);
+ assert.equal(entries.find(entry=>entry.name==='Ordinary Secret').constant,false);
+ assert.equal(entries.find(entry=>entry.name==='Plot Instructions').content,'The premise.');
+ assert.equal(entries.find(entry=>entry.name==='Ordinary Secret').extensions.position,4);
+});
