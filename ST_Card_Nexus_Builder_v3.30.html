@@ -2337,7 +2337,7 @@ function validateIcaPackageFiles(files, assets = []) {
   }
   return { algorithm:'CRC-32/ISO-HDLC',verified:true,fileCount:inventory.length,assetCount:assets.length,files:inventory };
 }
-function buildPlayerCharacterCardDescription(baseDescription, playerSheet, normalizedEntries = []) {
+function buildPlayerCharacterCardDescription(baseDescription, playerSheet, normalizedEntries = [], includeLorebook = true) {
   const parts = [];
   if (baseDescription) parts.push(baseDescription);
 
@@ -2346,7 +2346,7 @@ function buildPlayerCharacterCardDescription(baseDescription, playerSheet, norma
   const normalizeName = value => String(value || '').normalize('NFKC')
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
   const playerNameKey = normalizeName(playerName);
-  const alreadyInLorebook = Boolean(playerNameKey && playerNameKey !== 'player' &&
+  const alreadyInLorebook = Boolean(includeLorebook && playerNameKey && playerNameKey !== 'player' &&
     normalizedEntries.some(entry => normalizeName(entry?.entryName) === playerNameKey));
 
   // A player sheet belongs in every standard/master card variant unless the
@@ -2364,7 +2364,7 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
   const baseDesc = descInput.value.trim();
   const personaSheet = personaSheetInput.value.trim();
   const { normalizedEntries: cardLoreEntries } = collectNormalizedLore();
-  const description = buildPlayerCharacterCardDescription(baseDesc, personaSheet, cardLoreEntries);
+  const description = buildPlayerCharacterCardDescription(baseDesc, personaSheet, cardLoreEntries, includeLorebook);
 
   const personality = personalityInput.value.trim();
   const scenarioText = scenarioInput.value.trim();
