@@ -2392,7 +2392,10 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
         // Dynamic entries must advertise depth placement in both the V2 card fields
         // and the ST-specific extensions fields. ST's character_book importer reads
         // extensions.position, while other consumers may inspect the top-level fields.
-        position: e.isConstant ? e.position : 4,
+        // Keep the V2 top-level position identical to the standalone World Info
+        // `position` and the ST-specific extensions.position value. SillyTavern
+        // expects numeric position enums here, not the internal before_char/after_char labels.
+        position: e.isConstant ? (e.position === 'after_char' ? 1 : 0) : 4,
         depth: e.isConstant ? 4 : 0,
         role: 0,
         case_sensitive: e.caseSensitive,
