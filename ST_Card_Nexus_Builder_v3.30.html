@@ -2337,22 +2337,34 @@ function validateIcaPackageFiles(files, assets = []) {
   }
   return { algorithm:'CRC-32/ISO-HDLC',verified:true,fileCount:inventory.length,assetCount:assets.length,files:inventory };
 }
+function buildPlayerCharacterCardDescription(baseDescription, playerSheet, normalizedEntries = []) {
+  const parts = [];
+  if (baseDescription) parts.push(baseDescription);
+
+  const parsedPlayer = parsePlayerSheetToState(playerSheet);
+  const playerName = String(parsedPlayer?.character || '').trim();
+  const normalizeName = value => String(value || '').normalize('NFKC')
+    .toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+  const playerNameKey = normalizeName(playerName);
+  const alreadyInLorebook = Boolean(playerNameKey && playerNameKey !== 'player' &&
+    normalizedEntries.some(entry => normalizeName(entry?.entryName) === playerNameKey));
+
+  // A player sheet belongs in every standard/master card variant unless the
+  // lorebook already has a same-name entry. This keeps the profile available
+  // when users import only the lightweight card, without duplicating canon.
+  if (playerSheet && !alreadyInLorebook) {
+    parts.push(`[Player Character Sheet — imported from chat history]\n${playerSheet}`);
+  }
+  return parts.join('\\n\\n').trim();
+}
+
 function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = false } = {}) {
   const apiMain = detectedApiMain || {};
   const name = nameInput.value.trim() || 'Imported Scenario';
   const baseDesc = descInput.value.trim();
   const personaSheet = personaSheetInput.value.trim();
-
-  const descParts = [];
-  if (baseDesc) descParts.push(baseDesc);
-  if (personaSheet) descParts.push(`[Player Character Sheet]\n${personaSheet}`);
-  // Standard cards are deliberately minimal: the Master ZIP/NIF owns all
-  // scenario memory, player sheets, lore and auxiliary prompt fields.
-  // Keep only the source description in the standard card; persona sheets
-  // are exported through Nexus Memory rather than duplicated into the PNG.
-  const description = includeLorebook
-    ? descParts.join('\n\n').trim()
-    : baseDesc;
+  const { normalizedEntries } = collectNormalizedLore();
+  const description = buildPlayerCharacterCardDescription(baseDesc, personaSheet, normalizedEntries);
 
   const personality = personalityInput.value.trim();
   const scenarioText = scenarioInput.value.trim();
