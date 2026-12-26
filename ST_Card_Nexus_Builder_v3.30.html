@@ -2519,14 +2519,15 @@ function toStandaloneWorldInfo(characterBook) {
   const entriesObj = {};
   (characterBook?.entries || []).forEach((e, i) => {
     const source = e?.extensions?.source_entry && typeof e.extensions.source_entry === 'object' ? e.extensions.source_entry : {};
-    const pick = (camel, snake, fallback) => source[camel] ?? source[snake] ?? fallback;
+    const nestedSource = source.extensions?.source_entry && typeof source.extensions.source_entry === 'object' ? source.extensions.source_entry : {};
+    const pick = (camel, snake, fallback) => source[camel] ?? source[snake] ?? nestedSource[camel] ?? nestedSource[snake] ?? fallback;
     entriesObj[String(i)] = {
       uid:i,key:e.keys,keysecondary:e.secondary_keys||[],comment:e.comment||e.name||('Entry '+(i+1)),content:e.content,
       constant:Boolean(e.constant),vectorized:Boolean(pick('vectorized','vectorized',false)),selective:Boolean(e.selective),
       selectiveLogic:pick('selectiveLogic','selective_logic',0),addMemo:pick('addMemo','add_memo',true),order:e.insertion_order??100,
       position:e.position,disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
       preventRecursion:pick('preventRecursion','prevent_recursion',false),delayUntilRecursion:pick('delayUntilRecursion','delay_until_recursion',false),
-      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:e.depth,
+      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:e.depth ?? pick('depth','depth',isConstant ? 0 : 2),
       group:pick('group','group',''),groupOverride:pick('groupOverride','group_override',false),groupWeight:pick('groupWeight','group_weight',100),
       scanDepth:pick('scanDepth','scan_depth',null),caseSensitive:e.case_sensitive??pick('caseSensitive','case_sensitive',null),
       matchWholeWords:pick('matchWholeWords','match_whole_words',null),useGroupScoring:pick('useGroupScoring','use_group_scoring',null),
