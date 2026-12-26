@@ -128,7 +128,7 @@ test('player sheet is not duplicated when the same player already exists in the 
       { name: 'Rowan', category: 'character', content: 'Rowan is the player character. Age: 18.', keys: ['Rowan'] }
     ]
   };
-  api.setup(scenario, null, 'Name: Rowan\\nAge: 18\\nAppearance: Tall and lean.');
+  api.setup(scenario, null, 'Name: Rowan\nAge: 18\nAppearance: Tall and lean.');
   api.setCardFields({ description: 'A compact public-facing scenario description.' });
   const standard = api.buildCard({ includeLorebook: false });
   const master = api.buildCard({ includeLorebook: true });
