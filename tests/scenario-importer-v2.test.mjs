@@ -132,8 +132,14 @@ test('player sheet is not duplicated when the same player already exists in the 
   api.setCardFields({ description: 'A compact public-facing scenario description.' });
   const standard = api.buildCard({ includeLorebook: false });
   const master = api.buildCard({ includeLorebook: true });
-  assert.equal(standard.data.description, 'A compact public-facing scenario description.');
-  assert.equal(master.data.description, 'A compact public-facing scenario description.');
+  assert.ok(standard.data.description.includes('[Player Character Sheet]'));
+  assert.ok(standard.data.description.includes('Name: Rowan'));
+  assert.ok(standard.data.description.includes('Appearance: Tall and lean.'),
+    'standard card includes the player profile because it does not embed the Lorebook');
+  assert.equal(master.data.description, 'A compact public-facing scenario description.',
+    'embedded card avoids duplicating a player profile already represented by a same-name Lorebook entry');
+  assert.equal(Object.hasOwn(standard.data, 'character_book'), false,
+    'standard card still does not embed a Lorebook');
 });
 
 test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy payload', () => {
