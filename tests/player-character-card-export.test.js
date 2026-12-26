@@ -19,7 +19,7 @@ function extractFunction(name) {
     const ch = html[i];
     if (quote) {
       if (escaped) escaped = false;
-      else if (ch === '\\\\') escaped = true;
+      else if (ch === '\\') escaped = true;
       else if (ch === quote) quote = '';
       continue;
     }
@@ -32,12 +32,12 @@ function extractFunction(name) {
 
 const source = [
   extractFunction('buildPlayerCharacterCardDescription')
-].join('\\n');
+].join('\n');
 const context = {};
-vm.runInNewContext(source + '\\nglobalThis.buildPlayerCharacterCardDescription = buildPlayerCharacterCardDescription;', context);
+vm.runInNewContext(source + '\nglobalThis.buildPlayerCharacterCardDescription = buildPlayerCharacterCardDescription;', context);
 
 test('player sheet is embedded in standard and master card descriptions when absent from lorebook', () => {
-  const sheet = 'Name: Julian Cross\\nAge: 18\\nAppearance: 175 cm, lean and athletic.';
+  const sheet = 'Name: Julian Cross\nAge: 18\nAppearance: 175 cm, lean and athletic.';
   const description = context.buildPlayerCharacterCardDescription('Scenario overview', sheet, []);
   assert.match(description, /Scenario overview/);
   assert.match(description, /Julian Cross/);
@@ -45,7 +45,7 @@ test('player sheet is embedded in standard and master card descriptions when abs
 });
 
 test('same-name lorebook entry prevents duplicate player-sheet embedding', () => {
-  const sheet = 'Name: Julian Cross\\nAppearance: 175 cm, lean and athletic.';
+  const sheet = 'Name: Julian Cross\nAppearance: 175 cm, lean and athletic.';
   const description = context.buildPlayerCharacterCardDescription('Scenario overview', sheet, [
     { entryName: 'Julian Cross', category: 'Character', content: 'Existing player profile.' }
   ]);
@@ -53,7 +53,7 @@ test('same-name lorebook entry prevents duplicate player-sheet embedding', () =>
 });
 
 test('different lorebook entries do not suppress the player profile', () => {
-  const sheet = 'Name: Julian Cross\\nAppearance: 175 cm, lean and athletic.';
+  const sheet = 'Name: Julian Cross\nAppearance: 175 cm, lean and athletic.';
   const description = context.buildPlayerCharacterCardDescription('Scenario overview', sheet, [
     { entryName: 'Hana', category: 'Character', content: 'NPC profile.' }
   ]);
