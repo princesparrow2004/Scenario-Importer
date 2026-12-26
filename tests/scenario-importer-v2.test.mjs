@@ -714,10 +714,10 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  const lore=categories.map((category,index)=>({
   id:'static-'+index,name:'Static '+category,category,keys:['static-'+index],
   content:(index===0?'@@depth 9\n':'')+'Stable instruction '+category+'.',constant:false,
-  position:index%2?'after_char':'before_char',insertion_order:index
+  insertion_order:index
  }));
- lore.push({id:'explicit-static',name:'Explicit Static',category:'Character',keys:['explicit'],content:'@@depth 5\nExplicitly constant.',constant:true,position:'after_char',insertion_order:30});
- lore.push({id:'dynamic',name:'Dynamic Character',category:'Character',keys:['Mira','Mira Vale'],secondary_keys:['secret'],content:'Dynamic character detail.\n@@depth 8',constant:false,selective:false,position:'after_char',insertion_order:31,extensions:{depth:17,role:2,position:1,customFlag:'preserve'}});
+ lore.push({id:'explicit-static',name:'Explicit Static',category:'Character',keys:['explicit'],content:'@@depth 5\nExplicitly constant.',constant:true,position:1,insertion_order:30});
+ lore.push({id:'dynamic',name:'Dynamic Character',category:'Character',keys:['Mira','Mira Vale'],secondary_keys:['secret'],content:'Dynamic character detail.\n@@depth 8',constant:false,selective:false,insertion_order:31,extensions:{depth:17,role:2,position:1,customFlag:'preserve'}});
  lore.push({id:'disabled',name:'Disabled Lore',category:'Location',keys:['disabled'],content:'Disabled but preserved.',constant:false,enabled:false,disable:true,insertion_order:32});
  const scenario={name:'Prefix Contract',lorebook:{recursive_scanning:false,scan_depth:23,token_budget:4096},fullLoreAndCharacters:lore};
  api.setup(scenario);
@@ -728,7 +728,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
   assert.ok(entry,name);
   assert.equal(entry.constant,true,name);
   assert.doesNotMatch(entry.content,/^\s*@@depth\b/im,name);
-  assert.ok([0,1].includes(entry.extensions.position),name);
+  assert.equal(entry.extensions.position,1,name);
   assert.equal(entry.extensions.depth,0,name);
  }
  assert.equal(entries.find(item=>item.name==='Static Rules').content,'Stable instruction Rules.');
@@ -739,9 +739,9 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  const dynamic=entries.find(item=>item.name==='Dynamic Character');
  assert.equal(dynamic.constant,false);
  assert.equal(dynamic.content,'Dynamic character detail.');
- assert.equal(dynamic.extensions.position,4);
- assert.equal(dynamic.extensions.depth,2);
- assert.equal(dynamic.extensions.role,0);
+ assert.equal(dynamic.extensions.position,1);
+ assert.equal(dynamic.extensions.depth,17);
+ assert.equal(dynamic.extensions.role,2);
  assert.deepEqual(Array.from(dynamic.keys),['Mira','Mira Vale']);
  assert.deepEqual(dynamic.secondary_keys,['secret']);
  assert.equal(dynamic.selective,false);
@@ -770,10 +770,10 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
 test('embedded card and standalone World Info use identical numeric positions and order for every Lorebook entry',()=>{
  const api=createHarness();
  api.setup({fullLoreAndCharacters:[
-  {name:'[Opening]',category:'Opening',keys:['opening'],content:'Opening scene trigger.',constant:false,position:'before_char',insertion_order:12},
-  {name:'[lore] News: June',category:'Lore',keys:['news'],content:'June news trigger.',constant:false,position:'after_char',insertion_order:23},
-  {name:'Global Rules',category:'Rules',keys:['rules'],content:'Always-active rules.',constant:true,position:'after_char',insertion_order:34},
-  {name:'Hana',category:'Character',keys:['Hana'],content:'Character details.',constant:false,position:'before_char',insertion_order:45}
+  {name:'[Opening]',category:'Opening',keys:['opening'],content:'Opening scene trigger.',constant:false,insertion_order:12},
+  {name:'[lore] News: June',category:'Lore',keys:['news'],content:'June news trigger.',constant:false,insertion_order:23},
+  {name:'Global Rules',category:'Rules',keys:['rules'],content:'Always-active rules.',constant:true,insertion_order:34},
+  {name:'Hana',category:'Character',keys:['Hana'],content:'Character details.',constant:false,insertion_order:45}
  ]});
  const card=api.buildCard({includeLorebook:true});
  const embedded=card.data.character_book.entries;
