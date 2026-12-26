@@ -2011,6 +2011,10 @@ function collectNormalizedLore() {
       ? Number(item.insertion_order ?? item.order)
       : 100 + normalizedEntries.length;
 
+    const sourceExtensions = item.extensions && typeof item.extensions === 'object' ? item.extensions : {};
+    const explicitPosition = item.position ?? sourceExtensions.position;
+    const explicitDepth = item.depth ?? sourceExtensions.depth;
+    const explicitRole = item.role ?? sourceExtensions.role;
     normalizedEntries.push({
       entryName,
       content: stripLoreDepthDirectives(content),
@@ -2021,7 +2025,13 @@ function collectNormalizedLore() {
       isConstant,
       isEnabled,
       insertionOrder,
-      position: item.position === 'after_char' || item.position === 1 ? 'after_char' : 'before_char',
+      position: explicitPosition !== undefined && explicitPosition !== null
+        ? explicitPosition
+        : (isConstant ? 1 : 4),
+      depth: explicitDepth !== undefined && explicitDepth !== null
+        ? explicitDepth
+        : (isConstant ? 0 : 2),
+      role: explicitRole !== undefined && explicitRole !== null ? explicitRole : 0,
       caseSensitive: item.case_sensitive ?? false,
       priority: item.priority ?? 10,
       sourceData: JSON.parse(JSON.stringify(item))
@@ -2078,7 +2088,9 @@ function collectNormalizedLore() {
       isConstant,
       isEnabled: true,
       insertionOrder: 100 + normalizedEntries.length,
-      position: 'before_char',
+      position: isConstant ? 1 : 4,
+      depth: isConstant ? 0 : 2,
+      role: 0,
       caseSensitive: false,
       priority: 10,
       sourceData: { sourcePath: 'scenarioRoot', entryName, category: se.category }
@@ -2389,26 +2401,22 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
         selective: e.selective,
         insertion_order: e.insertionOrder,
         enabled: e.isEnabled,
-        // Dynamic entries must advertise depth placement in both the V2 card fields
-        // and the ST-specific extensions fields. ST's character_book importer reads
-        // extensions.position, while other consumers may inspect the top-level fields.
-        // Keep the V2 top-level position identical to the standalone World Info
-        // `position` and the ST-specific extensions.position value. SillyTavern
-        // expects numeric position enums here, not the internal before_char/after_char labels.
-        position: e.isConstant ? (e.position === 'after_char' ? 1 : 0) : 4,
-        depth: e.isConstant ? 4 : 0,
-        role: 0,
+        // Placement is resolved once during normalization and reused verbatim
+        // by embedded cards and standalone World Info exports.
+        position: e.position,
+        depth: e.depth,
+        role: e.role,
         case_sensitive: e.caseSensitive,
         use_regex: Boolean(e.sourceData && (e.sourceData.use_regex ?? e.sourceData.useRegex)),
         priority: e.priority,
         extensions: {
           source_entry: JSON.parse(JSON.stringify(e.sourceData || {})),
-          position: e.isConstant ? (e.position === 'after_char' ? 1 : 0) : 4,
+          position: e.position,
           exclude_recursion: false,
           display_index: idx,
           probability: 100,
           useProbability: true,
-          depth: e.isConstant ? 4 : 0,
+          depth: e.depth,
           selectiveLogic: 0,
           group: '',
           group_override: false,
@@ -2420,7 +2428,7 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
           use_group_scoring: false,
           case_sensitive: null,
           automation_id: '',
-          role: 0,
+          role: e.role,
           vectorized: false
         }
       }))
@@ -2516,13 +2524,13 @@ function toStandaloneWorldInfo(characterBook) {
       uid:i,key:e.keys,keysecondary:e.secondary_keys||[],comment:e.comment||e.name||('Entry '+(i+1)),content:e.content,
       constant:Boolean(e.constant),vectorized:Boolean(pick('vectorized','vectorized',false)),selective:Boolean(e.selective),
       selectiveLogic:pick('selectiveLogic','selective_logic',0),addMemo:pick('addMemo','add_memo',true),order:e.insertion_order??100,
-      position:Number.isFinite(Number(e?.extensions?.position))?Number(e.extensions.position):(e.position==='after_char'?1:0),disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
+      position:e.position,disable:!e.enabled,excludeRecursion:pick('excludeRecursion','exclude_recursion',false),
       preventRecursion:pick('preventRecursion','prevent_recursion',false),delayUntilRecursion:pick('delayUntilRecursion','delay_until_recursion',false),
-      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:Number.isFinite(Number(e?.extensions?.depth))?Number(e.extensions.depth):pick('depth','depth',4),
+      probability:pick('probability','probability',100),useProbability:pick('useProbability','use_probability',true),depth:e.depth,
       group:pick('group','group',''),groupOverride:pick('groupOverride','group_override',false),groupWeight:pick('groupWeight','group_weight',100),
       scanDepth:pick('scanDepth','scan_depth',null),caseSensitive:e.case_sensitive??pick('caseSensitive','case_sensitive',null),
       matchWholeWords:pick('matchWholeWords','match_whole_words',null),useGroupScoring:pick('useGroupScoring','use_group_scoring',null),
-      automationId:pick('automationId','automation_id',''),role:Number.isFinite(Number(e?.extensions?.role))?Number(e.extensions.role):pick('role','role',null),sticky:pick('sticky','sticky',0),
+      automationId:pick('automationId','automation_id',''),role:e.role,sticky:pick('sticky','sticky',0),
       cooldown:pick('cooldown','cooldown',0),delay:pick('delay','delay',0),displayIndex:pick('displayIndex','display_index',i)
     };
   });
