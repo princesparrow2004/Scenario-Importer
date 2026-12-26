@@ -2341,8 +2341,8 @@ function buildPlayerCharacterCardDescription(baseDescription, playerSheet, norma
   const parts = [];
   if (baseDescription) parts.push(baseDescription);
 
-  const parsedPlayer = parsePlayerSheetToState(playerSheet);
-  const playerName = String(parsedPlayer?.character || '').trim();
+  const nameMatch = String(playerSheet || '').match(/^(?:name|character|persona|player|mc)\\s*:\\s*(.+)$/im);
+  const playerName = String(nameMatch?.[1] || '').trim();
   const normalizeName = value => String(value || '').normalize('NFKC')
     .toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
   const playerNameKey = normalizeName(playerName);
