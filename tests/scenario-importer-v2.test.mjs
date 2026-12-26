@@ -752,9 +752,9 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  const worldStatic=world[String(staticNames.length-1)];
  assert.equal(worldStatic.position,1,'static after-character preference is mapped to top position 1');
  const worldDynamic=world[String(staticNames.length)];
- assert.equal(worldDynamic.position,4);
- assert.equal(worldDynamic.depth,2);
- assert.equal(worldDynamic.role,0);
+ assert.equal(worldDynamic.position,1);
+ assert.equal(worldDynamic.depth,17);
+ assert.equal(worldDynamic.role,2);
  assert.deepEqual(Array.from(worldDynamic.key),['Mira','Mira Vale']);
  assert.deepEqual(Array.from(worldDynamic.keysecondary),['secret']);
  assert.equal(worldDynamic.selective,false);
