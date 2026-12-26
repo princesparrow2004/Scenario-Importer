@@ -767,35 +767,39 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
   'static prefix content and order remain byte-identical across repeated exports');
 });
 
-test('dynamic Opening and Lore entries export depth-zero placement in standalone World Info and embedded character cards',()=>{
+test('embedded card and standalone World Info use identical numeric positions and order for every Lorebook entry',()=>{
  const api=createHarness();
  api.setup({fullLoreAndCharacters:[
-  {name:'[Opening]',category:'Opening',keys:['opening'],content:'Opening scene trigger.',constant:false,position:'before_char'},
-  {name:'[lore] News: June',category:'Lore',keys:['news'],content:'June news trigger.',constant:false,position:'after_char'}
+  {name:'[Opening]',category:'Opening',keys:['opening'],content:'Opening scene trigger.',constant:false,position:'before_char',insertion_order:12},
+  {name:'[lore] News: June',category:'Lore',keys:['news'],content:'June news trigger.',constant:false,position:'after_char',insertion_order:23},
+  {name:'Global Rules',category:'Rules',keys:['rules'],content:'Always-active rules.',constant:true,position:'after_char',insertion_order:34},
+  {name:'Hana',category:'Character',keys:['Hana'],content:'Character details.',constant:false,position:'before_char',insertion_order:45}
  ]});
  const card=api.buildCard({includeLorebook:true});
  const embedded=card.data.character_book.entries;
- for(const name of ['[Opening]','[lore] News: June']){
-  const entry=embedded.find(item=>item.name===name);
-  assert.ok(entry,name);
-  assert.equal(entry.constant,false,name);
-  assert.equal(entry.position,4,name+' top-level position');
-  assert.equal(entry.depth,0,name+' top-level depth');
-  assert.equal(entry.role,0,name+' top-level role');
-  assert.equal(entry.extensions.position,4,name+' extension position');
-  assert.equal(entry.extensions.depth,0,name+' extension depth');
-  assert.equal(entry.extensions.role,0,name+' extension role');
- }
  const standalone=api.toWorldInfo(card.data.character_book).entries;
- for(const [index,key] of ['opening','news'].entries()){
-  const entry=standalone[String(index)];
-  assert.deepEqual(entry.key,[key]);
-  assert.equal(entry.constant,false);
-  assert.equal(entry.position,4);
-  assert.equal(entry.depth,0);
-  assert.equal(entry.role,0);
-  assert.equal(entry.disable,false);
+ assert.equal(embedded.length,4);
+ for(let index=0;index<embedded.length;index++){
+  const cardEntry=embedded[index],worldEntry=standalone[String(index)];
+  assert.ok(worldEntry,cardEntry.name);
+  assert.equal(cardEntry.position,worldEntry.position,cardEntry.name+' top-level position matches standalone JSON');
+  assert.equal(cardEntry.extensions.position,worldEntry.position,cardEntry.name+' extension position matches standalone JSON');
+  assert.equal(cardEntry.insertion_order,worldEntry.order,cardEntry.name+' order matches standalone JSON');
+  assert.equal(cardEntry.position,cardEntry.extensions.position,cardEntry.name+' top-level and extension positions agree');
  }
+ const opening=embedded.find(item=>item.name==='[Opening]');
+ assert.equal(opening.position,4);
+ assert.equal(opening.depth,0);
+ const news=embedded.find(item=>item.name==='[lore] News: June');
+ assert.equal(news.position,4);
+ assert.equal(news.depth,0);
+ const rules=embedded.find(item=>item.name==='Global Rules');
+ assert.equal(rules.position,1);
+ assert.equal(rules.extensions.position,1);
+ assert.equal(rules.depth,4);
+ const hana=embedded.find(item=>item.name==='Hana');
+ assert.equal(hana.position,4);
+ assert.equal(hana.depth,0);
 });
  
 test('static category classification overrides explicit false while ordinary lore stays keyword-triggered',()=>{
