@@ -2353,7 +2353,7 @@ function buildPlayerCharacterCardDescription(baseDescription, playerSheet, norma
   // lorebook already has a same-name entry. This keeps the profile available
   // when users import only the lightweight card, without duplicating canon.
   if (playerSheet && !alreadyInLorebook) {
-    parts.push(`[Player Character Sheet — imported from chat history]\n${playerSheet}`);
+    parts.push(`[Player Character Sheet]\n${playerSheet}`);
   }
   return parts.join('\n\n').trim();
 }
