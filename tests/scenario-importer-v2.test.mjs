@@ -120,6 +120,22 @@ test('ZIP image capture processes entries in batches of 20 with bounded concurre
   assert.ok(script.includes('results[resultIndex] = { entry, res }'));
 });
 
+test('player sheet is not duplicated when the same player already exists in the Lorebook', () => {
+  const api = createHarness();
+  const scenario = {
+    exportMeta: { site: 'FixtureSite' },
+    fullLoreAndCharacters: [
+      { name: 'Rowan', category: 'character', content: 'Rowan is the player character. Age: 18.', keys: ['Rowan'] }
+    ]
+  };
+  api.setup(scenario, null, 'Name: Rowan\nAge: 18\nAppearance: Tall and lean.');
+  api.setCardFields({ description: 'A compact public-facing scenario description.' });
+  const standard = api.buildCard({ includeLorebook: false });
+  const master = api.buildCard({ includeLorebook: true });
+  assert.equal(standard.data.description, 'A compact public-facing scenario description.');
+  assert.equal(master.data.description, 'A compact public-facing scenario description.');
+});
+
 test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy payload', () => {
   const api = createHarness();
   const scenario = {
@@ -160,8 +176,12 @@ test('NIF output uses canonical v2 records, stable IDs, provenance and no legacy
     'standard PNG/JSON card contains only name, description, first message and empty extensions');
   assert.deepEqual(Object.keys(standardCard).sort(), ['data', 'description', 'first_mes', 'name', 'spec', 'spec_version'],
     'standard card top-level payload contains no auxiliary scenario fields');
-  assert.equal(standardCard.data.description, 'A compact public-facing scenario description.',
-    'standard card keeps the supplied description without appending the player sheet');
+  assert.ok(standardCard.data.description.includes('A compact public-facing scenario description.'));
+  assert.ok(standardCard.data.description.includes('[Player Character Sheet]'));
+  assert.ok(standardCard.data.description.includes('Name: Rowan'));
+  assert.ok(standardCard.data.description.includes('Location: North Gate'));
+  assert.ok(standardCard.data.description.includes('Mood: Calm'),
+    'standard card preserves the complete player sheet when it is absent from the Lorebook');
   assert.equal(standardCard.data.first_mes, 'Welcome to the North Gate.', 'standard card keeps the opening message');
   assert.equal(Object.hasOwn(standardCard.data, 'character_book'), false, 'standard card omits embedded Lorebook');
   const standardSerialized = JSON.stringify(standardCard);
