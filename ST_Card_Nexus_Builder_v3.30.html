@@ -2341,10 +2341,10 @@ function buildPlayerCharacterCardDescription(baseDescription, playerSheet, norma
   const parts = [];
   if (baseDescription) parts.push(baseDescription);
 
-  const nameMatch = String(playerSheet || '').match(/^(?:name|character|persona|player|mc)\\s*:\\s*(.+)$/im);
+  const nameMatch = String(playerSheet || '').match(/^(?:name|character|persona|player|mc)\s*:\s*(.+)$/im);
   const playerName = String(nameMatch?.[1] || '').trim();
   const normalizeName = value => String(value || '').normalize('NFKC')
-    .toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
   const playerNameKey = normalizeName(playerName);
   const alreadyInLorebook = Boolean(playerNameKey && playerNameKey !== 'player' &&
     normalizedEntries.some(entry => normalizeName(entry?.entryName) === playerNameKey));
@@ -2355,7 +2355,7 @@ function buildPlayerCharacterCardDescription(baseDescription, playerSheet, norma
   if (playerSheet && !alreadyInLorebook) {
     parts.push(`[Player Character Sheet — imported from chat history]\n${playerSheet}`);
   }
-  return parts.join('\\n\\n').trim();
+  return parts.join('\n\n').trim();
 }
 
 function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = false } = {}) {
