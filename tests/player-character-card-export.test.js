@@ -31,7 +31,6 @@ function extractFunction(name) {
 }
 
 const source = [
-  extractFunction('parsePlayerSheetToState'),
   extractFunction('buildPlayerCharacterCardDescription')
 ].join('\\n');
 const context = {};
