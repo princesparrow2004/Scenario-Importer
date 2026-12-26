@@ -729,7 +729,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
   assert.equal(entry.constant,true,name);
   assert.doesNotMatch(entry.content,/^\s*@@depth\b/im,name);
   assert.ok([0,1].includes(entry.extensions.position),name);
-  assert.equal(entry.extensions.depth,4,name);
+  assert.equal(entry.extensions.depth,0,name);
  }
  assert.equal(entries.find(item=>item.name==='Static Rules').content,'Stable instruction Rules.');
  assert.equal(card.data.character_book.recursive_scanning,false);
@@ -740,7 +740,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.equal(dynamic.constant,false);
  assert.equal(dynamic.content,'Dynamic character detail.');
  assert.equal(dynamic.extensions.position,4);
- assert.equal(dynamic.extensions.depth,0);
+ assert.equal(dynamic.extensions.depth,2);
  assert.equal(dynamic.extensions.role,0);
  assert.deepEqual(Array.from(dynamic.keys),['Mira','Mira Vale']);
  assert.deepEqual(dynamic.secondary_keys,['secret']);
@@ -753,7 +753,7 @@ test('SillyTavern V2 and World Info exports keep static lore in a deterministic 
  assert.equal(worldStatic.position,1,'static after-character preference is mapped to top position 1');
  const worldDynamic=world[String(staticNames.length)];
  assert.equal(worldDynamic.position,4);
- assert.equal(worldDynamic.depth,0);
+ assert.equal(worldDynamic.depth,2);
  assert.equal(worldDynamic.role,0);
  assert.deepEqual(Array.from(worldDynamic.key),['Mira','Mira Vale']);
  assert.deepEqual(Array.from(worldDynamic.keysecondary),['secret']);
@@ -789,17 +789,25 @@ test('embedded card and standalone World Info use identical numeric positions an
  }
  const opening=embedded.find(item=>item.name==='[Opening]');
  assert.equal(opening.position,4);
- assert.equal(opening.depth,0);
+ assert.equal(opening.depth,2);
  const news=embedded.find(item=>item.name==='[lore] News: June');
  assert.equal(news.position,4);
- assert.equal(news.depth,0);
+ assert.equal(news.depth,2);
  const rules=embedded.find(item=>item.name==='Global Rules');
  assert.equal(rules.position,1);
  assert.equal(rules.extensions.position,1);
- assert.equal(rules.depth,4);
+ assert.equal(rules.depth,0);
  const hana=embedded.find(item=>item.name==='Hana');
  assert.equal(hana.position,4);
- assert.equal(hana.depth,0);
+ assert.equal(hana.depth,2);
+ for (let index=0; index<embedded.length; index++) {
+  const cardEntry=embedded[index], worldEntry=standalone[String(index)];
+  assert.equal(cardEntry.constant, worldEntry.constant, cardEntry.name+' constant matches');
+  assert.equal(cardEntry.position, worldEntry.position, cardEntry.name+' position matches');
+  assert.equal(cardEntry.depth, worldEntry.depth, cardEntry.name+' depth matches');
+  assert.equal(cardEntry.insertion_order, worldEntry.order, cardEntry.name+' order matches');
+  assert.equal(cardEntry.role, worldEntry.role, cardEntry.name+' role matches');
+ }
 });
  
 test('static category classification overrides explicit false while ordinary lore stays keyword-triggered',()=>{
@@ -815,4 +823,35 @@ test('static category classification overrides explicit false while ordinary lor
  assert.equal(entries.find(entry=>entry.name==='Ordinary Secret').constant,false);
  assert.equal(entries.find(entry=>entry.name==='Plot Instructions').content,'The premise.');
  assert.equal(entries.find(entry=>entry.name==='Ordinary Secret').extensions.position,4);
+});
+
+
+test('Lorebook placement defaults are cache-safe and explicit custom position/depth/role are preserved identically',()=>{
+ const api=createHarness();
+ api.setup({fullLoreAndCharacters:[
+  {name:'Static Default',category:'Rules',keys:['rules'],content:'Static.',constant:true,insertion_order:11},
+  {name:'Dynamic Default',category:'Character',keys:['Mira'],content:'Dynamic.',constant:false,insertion_order:22},
+  {name:'Custom Static',category:'Rules',keys:['custom-static'],content:'Custom static.',constant:true,position:7,depth:3,role:2,order:33},
+  {name:'Custom Dynamic',category:'Character',keys:['custom-dynamic'],content:'Custom dynamic.',constant:false,extensions:{position:6,depth:9,role:1},insertion_order:44}
+ ]});
+ const card=api.buildCard({includeLorebook:true});
+ const embedded=card.data.character_book.entries;
+ const standalone=api.toWorldInfo(card.data.character_book).entries;
+ const expected=[
+  {name:'Static Default',constant:true,position:1,depth:0,order:11,role:0},
+  {name:'Dynamic Default',constant:false,position:4,depth:2,order:22,role:0},
+  {name:'Custom Static',constant:true,position:7,depth:3,order:33,role:2},
+  {name:'Custom Dynamic',constant:false,position:6,depth:9,order:44,role:1}
+ ];
+ for(let i=0;i<expected.length;i++){
+  const e=embedded[i],w=standalone[String(i)],x=expected[i];
+  assert.equal(e.name,x.name);
+  for(const field of ['constant','position','depth','role']) {
+   assert.equal(e[field],x[field],e.name+' embedded '+field);
+   assert.equal(w[field],x[field],e.name+' standalone '+field);
+   if(field!=='constant') assert.equal(e.extensions[field],x[field],e.name+' extension '+field);
+  }
+  assert.equal(e.insertion_order,x.order);
+  assert.equal(w.order,x.order);
+ }
 });
