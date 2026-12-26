@@ -2363,8 +2363,8 @@ function buildStV2CardData({ includeLorebook = true, embedAutoAvatarRegex = fals
   const name = nameInput.value.trim() || 'Imported Scenario';
   const baseDesc = descInput.value.trim();
   const personaSheet = personaSheetInput.value.trim();
-  const { normalizedEntries } = collectNormalizedLore();
-  const description = buildPlayerCharacterCardDescription(baseDesc, personaSheet, normalizedEntries);
+  const { normalizedEntries: cardLoreEntries } = collectNormalizedLore();
+  const description = buildPlayerCharacterCardDescription(baseDesc, personaSheet, cardLoreEntries);
 
   const personality = personalityInput.value.trim();
   const scenarioText = scenarioInput.value.trim();
